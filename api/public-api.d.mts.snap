@@ -362,8 +362,8 @@ export declare function createDefaultPlugins(deps: DefaultPluginsDeps): PluginMa
 export type { DiscoveryPluginDeps, LogsPluginDeps, MediaPluginDeps };
 
 // ==== runtime.d.mts
-import { CapabilityDescriptor, MessageHeader, PluginInvokeRequestHeader, PluginInvokeResponseHeader, PluginManifest, WireMessage } from "./types-<chunk>.mjs";
 import { BareRuntimeContext, MessageProtocol, Platform, createPluginRegistry, createPluginRouter } from "./index-<chunk>.mjs";
+import { CapabilityDescriptor, MessageHeader, PluginInvokeRequestHeader, PluginInvokeResponseHeader, PluginManifest, WireMessage } from "./types-<chunk>.mjs";
 import { LoopbackRouteHandler, LoopbackServer, collectRequestBody, createLoopbackServer } from "./static-file-server-<chunk>.mjs";
 type BareIpcLike = {
 write(data: Uint8Array | string): boolean;
