@@ -7,6 +7,10 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `Sync.connected()` counts a device only while something arrives from it, so a closed or crashed device drops out after about 6 s instead of 14 to 16 s, and counts again as soon as it is heard. Idle connections send a keep-alive every 2 s.
+
 ## [0.8.0] - 2026-11-19
 
 This release changes how `Sync.publish` behaves when `storage` is set (see the
