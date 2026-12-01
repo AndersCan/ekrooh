@@ -242,6 +242,7 @@ describe('sync engine', () => {
     expect(swarm.left[0]!.equals(topicForInvite(oldCode))).toBe(true);
     expect(swarm.joined[1]!.equals(topicForInvite(code))).toBe(true);
     expect(listener).toHaveBeenCalledTimes(1);
+    conn.receive(line({ a: 2 }));
     conn.emit('close');
     expect(listener).toHaveBeenCalledTimes(1);
   });
@@ -354,6 +355,8 @@ describe('sync engine liveness', () => {
   it('stops counting a silent device but keeps its connection', async () => {
     const listener = vi.fn();
     const conn = swarm.connect(2);
+    conn.rawBytesRead += 20;
+    conn.receive(line({ tea: 1 }));
     sync.onChange(listener);
     await vi.advanceTimersByTimeAsync(5000);
     expect(sync.connected()).toBe(1);
@@ -365,21 +368,28 @@ describe('sync engine liveness', () => {
 
   it('counts a silent device again the moment a line arrives', async () => {
     const conn = swarm.connect(2);
+    conn.receive(line({ tea: 1 }));
     await vi.advanceTimersByTimeAsync(6000);
     expect(sync.connected()).toBe(0);
+    const listener = vi.fn();
+    sync.onChange(listener);
     conn.receive(line({ tea: 1 }));
     expect(sync.connected()).toBe(1);
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 
   it('does not drop devices after this device was suspended', async () => {
     const listener = vi.fn();
     swarm.connect(2);
     sync.onChange(listener);
-    vi.setSystemTime(Date.now() + 30_000);
+    await vi.advanceTimersByTimeAsync(5000);
+    vi.setSystemTime(Date.now() + 1001);
     await vi.advanceTimersByTimeAsync(1000);
     expect(sync.connected()).toBe(1);
     expect(listener).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(6000);
+    await vi.advanceTimersByTimeAsync(4000);
+    vi.setSystemTime(Date.now() + 1000);
+    await vi.advanceTimersByTimeAsync(1000);
     expect(sync.connected()).toBe(0);
   });
 });

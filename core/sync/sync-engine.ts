@@ -64,7 +64,7 @@ export interface SwarmPort {
 }
 
 type Peer<T> = {
-  conns: Set<ConnPort>;
+  conns: Map<ConnPort, { bytes: number; at: number }>;
   raw: string | undefined;
   value: T | undefined;
   warned: Set<string>;
@@ -106,7 +106,6 @@ export function createSyncWith<T>(
     }
   }
   let closed = false;
-  const heard = new Map<ConnPort, { bytes: number; at: number }>();
   let lastCheck = Date.now();
 
   const fire = () => {
@@ -126,15 +125,15 @@ export function createSyncWith<T>(
     return count;
   };
 
-  const hear = (conn: ConnPort, now: number) => {
-    heard.set(conn, { bytes: conn.rawBytesRead, at: now });
+  const hear = (peer: Peer<T>, conn: ConnPort, now: number) => {
+    peer.conns.set(conn, { bytes: conn.rawBytesRead, at: now });
   };
 
   /** Returns whether the peer's counted state changed. */
   const recount = (peer: Peer<T>, now: number): boolean => {
     const before = peer.counted;
-    peer.counted = [...peer.conns].some(
-      (c) => now - (heard.get(c)?.at ?? -Infinity) < SILENT_MS,
+    peer.counted = [...peer.conns.values()].some(
+      ({ at }) => now - at < SILENT_MS,
     );
     return peer.counted !== before;
   };
@@ -143,7 +142,7 @@ export function createSyncWith<T>(
     const existing = peers.get(id);
     if (existing !== undefined) return existing;
     const created: Peer<T> = {
-      conns: new Set(),
+      conns: new Map(),
       raw: undefined,
       value: undefined,
       warned: new Set(),
@@ -182,9 +181,8 @@ export function createSyncWith<T>(
     }
     const short = id.slice(0, 8);
     const peer = peerFor(id);
-    peer.conns.add(conn);
     conn.setKeepAlive(KEEP_ALIVE_MS);
-    hear(conn, Date.now());
+    hear(peer, conn, Date.now());
     recount(peer, Date.now());
     console.log(`[sync] peer ${short} connected (${connected()} connected)`);
     if (selfLine !== undefined) conn.write(selfLine);
@@ -240,13 +238,12 @@ export function createSyncWith<T>(
     });
     conn.on('data', (chunk) => {
       if (peer.conns.has(conn)) {
-        hear(conn, Date.now());
+        hear(peer, conn, Date.now());
         if (recount(peer, Date.now())) fire();
       }
       reader.push(chunk);
     });
     conn.on('close', () => {
-      heard.delete(conn);
       if (!peer.conns.delete(conn)) return;
       recount(peer, Date.now());
       console.log(
@@ -264,11 +261,11 @@ export function createSyncWith<T>(
     const now = Date.now();
     const late = now - lastCheck > 2 * CHECK_MS;
     lastCheck = now;
-    for (const [conn, seen] of heard) {
-      if (late || conn.rawBytesRead !== seen.bytes) hear(conn, now);
-    }
     let changed = false;
     for (const peer of peers.values()) {
+      for (const [conn, { bytes }] of peer.conns) {
+        if (late || conn.rawBytesRead !== bytes) hear(peer, conn, now);
+      }
       if (recount(peer, now)) changed = true;
     }
     if (changed) fire();
@@ -282,10 +279,9 @@ export function createSyncWith<T>(
       if (error !== null) return [error, null];
       if (next === room) return ok(true);
       void Promise.resolve(swarm.leave(topic)).catch(() => {});
-      const old = [...peers.values()].flatMap((p) => [...p.conns]);
+      const old = [...peers.values()].flatMap((p) => [...p.conns.keys()]);
       for (const peer of peers.values()) peer.conns.clear();
       peers.clear();
-      heard.clear();
       for (const conn of old) conn.destroy();
       room = next;
       topic = topicForInvite(room);
@@ -303,7 +299,7 @@ export function createSyncWith<T>(
       selfLine = line;
       selfValue = value;
       for (const peer of peers.values()) {
-        for (const conn of peer.conns) conn.write(line);
+        for (const conn of peer.conns.keys()) conn.write(line);
       }
       return ok(true);
     },
