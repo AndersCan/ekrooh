@@ -3,6 +3,8 @@ import path from 'bare-path';
 import DHT from 'hyperdht';
 import Hyperswarm from 'hyperswarm';
 import UDX from 'udx-native';
+import type { Either } from './messages/types';
+import { err } from './messages/errors';
 import { createInviteCode } from './sync/invite';
 import { createSyncWith, type Sync, type SwarmPort } from './sync/sync-engine';
 
@@ -48,29 +50,51 @@ type LeaveRound = {
   round: number;
 };
 
+interface SeesOptions {
+  sync: Sync<Counts>;
+  expected: number;
+}
+
+function sees(options: SeesOptions) {
+  return options.sync
+    .values()
+    .some((entry) => entry.value.n === options.expected);
+}
+
 /** `leaver` joins a new room, then comes back to `room`; `stayer` stays in
  * `room`. `round` makes each round's values unique. */
-async function leaveAndReturn(options: LeaveRound) {
+async function leaveAndReturn(
+  options: LeaveRound,
+): Promise<Either<Error, true>> {
   const { room, leaver, stayer, round } = options;
   const [leaveError] = leaver.join(createInviteCode());
-  if (leaveError !== null) throw leaveError;
+  if (leaveError !== null) return [leaveError, null];
   const leftValue = 100 + round;
   const stayedValue = 200 + round;
   leaver.publish({ n: leftValue });
   stayer.publish({ n: stayedValue });
-  for (let tick = 0; tick < 10; tick++) {
+  let tick = 0;
+  while (tick < 10) {
     await sleep(1000);
     if (leaver.connected() !== 0 || stayer.connected() !== 0) {
-      throw new Error(`S4 round ${round} still connected after leaving`);
+      return err(
+        'app.sync-smoke/s4-failed',
+        `S4 round ${round} still connected after leaving`,
+      );
     }
+    tick++;
   }
-  const sees = (sync: Sync<Counts>, n: number) =>
-    sync.values().some((v) => v.value.n === n);
-  if (sees(leaver, stayedValue) || sees(stayer, leftValue)) {
-    throw new Error(`S4 round ${round} got a value from the room it left`);
+  if (
+    sees({ sync: leaver, expected: stayedValue }) ||
+    sees({ sync: stayer, expected: leftValue })
+  ) {
+    return err(
+      'app.sync-smoke/s4-failed',
+      `S4 round ${round} got a value from the room it left`,
+    );
   }
   const [backError] = leaver.join(room);
-  if (backError !== null) throw backError;
+  if (backError !== null) return [backError, null];
   await until(
     `S4 round ${round} rejoin`,
     CONNECT_BUDGET * 2,
@@ -79,8 +103,11 @@ async function leaveAndReturn(options: LeaveRound) {
   await until(
     `S4 round ${round} values`,
     CONNECT_BUDGET,
-    () => sees(leaver, stayedValue) && sees(stayer, leftValue),
+    () =>
+      sees({ sync: leaver, expected: stayedValue }) &&
+      sees({ sync: stayer, expected: leftValue }),
   );
+  return [null, true];
 }
 
 function resolveDir(): string {
@@ -101,7 +128,7 @@ function totalOf(sync: Sync<Counts>): number {
   return sync.values().reduce((sum, v) => sum + (v.value.n ?? 0), 0);
 }
 
-async function run() {
+async function run(): Promise<Either<Error, true>> {
   const dir = resolveDir();
   const port = await reservePort();
   const bootstrap = [{ host: '127.0.0.1', port }];
@@ -170,9 +197,22 @@ async function run() {
     /* S4: whichever device dialled, the one that leaves gets no count and no
      * value from the room it left, and both are back once it rejoins. */
     const roomCode = a.invite();
-    await leaveAndReturn({ room: roomCode, leaver: b, stayer: a, round: 0 });
-    await leaveAndReturn({ room: roomCode, leaver: a, stayer: b, round: 1 });
+    const [leftError] = await leaveAndReturn({
+      room: roomCode,
+      leaver: b,
+      stayer: a,
+      round: 0,
+    });
+    if (leftError !== null) return [leftError, null];
+    const [returnedError] = await leaveAndReturn({
+      room: roomCode,
+      leaver: a,
+      stayer: b,
+      round: 1,
+    });
+    if (returnedError !== null) return [returnedError, null];
     console.log('[sync-smoke] ok');
+    return [null, true];
   } finally {
     await a.close();
     await b.close();
@@ -180,11 +220,19 @@ async function run() {
   }
 }
 
-void run()
-  .then(() => Bare.exit(0))
-  .catch((error) => {
-    console.error(
-      `[sync-smoke] failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    Bare.exit(1);
-  });
+async function main(): Promise<void> {
+  const [failure] = await run().catch(
+    (thrown: unknown): Either<Error, true> => [
+      thrown instanceof Error ? thrown : new Error(String(thrown)),
+      null,
+    ],
+  );
+  if (failure === null) {
+    Bare.exit(0);
+    return;
+  }
+  console.error(`[sync-smoke] failed: ${failure.message}`);
+  Bare.exit(1);
+}
+
+void main();
