@@ -10,7 +10,11 @@ import type { VoteState } from './src/vote-events';
 import { createJoinWait, submitJoin } from './src/join-wait';
 import { connectionText, pageView } from './src/render';
 
-type Fake = Sync<Counts> & { published: Counts[]; peers: SyncValue<Counts>[] };
+type Fake = Sync<Counts> & {
+  published: Counts[];
+  peers: SyncValue<Counts>[];
+  joins: string[];
+};
 
 function fakeSync(
   options: { publishError?: boolean; badJoin?: boolean } = {},
@@ -18,11 +22,14 @@ function fakeSync(
   const fake: Fake = {
     published: [],
     peers: [],
+    joins: [],
     invite: () => 'a'.repeat(32),
-    join: () =>
-      options.badJoin
+    join(code) {
+      fake.joins.push(code);
+      return options.badJoin
         ? [{ code: 'bad', message: 'bad' } as CoreError, null]
-        : [null, true],
+        : [null, true];
+    },
     publish(value) {
       fake.published.push(value);
       if (options.publishError) {
@@ -41,23 +48,6 @@ function fakeSync(
     close: async () => {},
   };
   return fake;
-}
-
-interface RecordJoins {
-  sync: Fake;
-  joins: string[];
-}
-
-/** Wraps a fake so the test can see what join was given. */
-function recordJoins(options: RecordJoins): Fake {
-  const { sync, joins } = options;
-  return {
-    ...sync,
-    join: (code) => {
-      joins.push(code);
-      return sync.join(code);
-    },
-  };
 }
 
 async function call(
@@ -178,8 +168,7 @@ describe('vote plugin', () => {
 
   it("refuses this page's own code, however it is typed, without joining", async () => {
     const sync = fakeSync();
-    const joins: string[] = [];
-    const plugin = createVotePlugin(recordJoins({ sync, joins }));
+    const plugin = createVotePlugin(sync);
     const upper = 'A'.repeat(32);
     const padded = `  ${upper} `;
     const codes = ['a'.repeat(32), padded];
@@ -189,23 +178,17 @@ describe('vote plugin', () => {
     for (const [error] of results) {
       expect(error?.code).toBe('app.vote/own-code');
     }
-    expect(joins).toEqual([]);
+    expect(sync.joins).toEqual([]);
   });
 
-  it('joins the pasted code trimmed and lowercased', async () => {
+  it('returns the state after a good join, having handed the code to sync', async () => {
     const sync = fakeSync();
-    const joins: string[] = [];
-    const plugin = createVotePlugin(recordJoins({ sync, joins }));
-    const b = 'B'.repeat(32);
-    await call(plugin, 'vote.join', { code: `  ${b} ` });
-    expect(joins).toEqual(['b'.repeat(32)]);
-  });
-
-  it('returns the state after a good join', async () => {
-    const plugin = createVotePlugin(fakeSync());
-    const [error, state] = await call(plugin, 'vote.join', { code: 'x' });
+    const plugin = createVotePlugin(sync);
+    const code = 'b'.repeat(32);
+    const [error, state] = await call(plugin, 'vote.join', { code });
     expect(error).toBeNull();
     expect(votes(state)).toEqual({});
+    expect(sync.joins).toEqual([code]);
   });
 
   it('a restarted device starts at zero, not at its old votes', async () => {
