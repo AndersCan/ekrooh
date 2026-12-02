@@ -54,7 +54,7 @@ androidWebViewHierarchy: devtools
           text: Join
       - extendedWaitUntil:
           label: Phone is in the room
-          visible: 'Joined\. Looking for the other device…|[0-9] other devices? connected'
+          visible: 'Joined\. Looking for the other device…|Still looking for the other device.*|[0-9] other devices? connected'
           timeout: 15000
 - runFlow:
     when:

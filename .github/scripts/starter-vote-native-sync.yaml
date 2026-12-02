@@ -18,7 +18,7 @@ androidWebViewHierarchy: devtools
     visible: Tea (0)
     timeout: 60000
 # On the iOS Simulator the typed text sometimes does not reach the page's input (the box stays
-# empty and Join answers "That code does not look right"), so type until the box shows the code.
+# empty and Join answers "Invite codes are exactly 32 letters and digits"), so type until the box shows the code.
 - retry:
     maxRetries: 3
     commands:

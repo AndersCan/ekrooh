@@ -43,6 +43,23 @@ function fakeSync(
   return fake;
 }
 
+interface RecordJoins {
+  sync: Fake;
+  joins: string[];
+}
+
+/** Wraps a fake so the test can see what join was given. */
+function recordJoins(options: RecordJoins): Fake {
+  const { sync, joins } = options;
+  return {
+    ...sync,
+    join: (code) => {
+      joins.push(code);
+      return sync.join(code);
+    },
+  };
+}
+
 async function call(
   plugin: ReturnType<typeof createVotePlugin>,
   name: string,
@@ -159,6 +176,31 @@ describe('vote plugin', () => {
     expect(error?.code).toBe('app.vote/bad-code');
   });
 
+  it("refuses this page's own code, however it is typed, without joining", async () => {
+    const sync = fakeSync();
+    const joins: string[] = [];
+    const plugin = createVotePlugin(recordJoins({ sync, joins }));
+    const upper = 'A'.repeat(32);
+    const padded = `  ${upper} `;
+    const codes = ['a'.repeat(32), padded];
+    const results = await Promise.all(
+      codes.map((code) => call(plugin, 'vote.join', { code })),
+    );
+    for (const [error] of results) {
+      expect(error?.code).toBe('app.vote/own-code');
+    }
+    expect(joins).toEqual([]);
+  });
+
+  it('joins the pasted code trimmed and lowercased', async () => {
+    const sync = fakeSync();
+    const joins: string[] = [];
+    const plugin = createVotePlugin(recordJoins({ sync, joins }));
+    const b = 'B'.repeat(32);
+    await call(plugin, 'vote.join', { code: `  ${b} ` });
+    expect(joins).toEqual(['b'.repeat(32)]);
+  });
+
   it('returns the state after a good join', async () => {
     const plugin = createVotePlugin(fakeSync());
     const [error, state] = await call(plugin, 'vote.join', { code: 'x' });
@@ -187,8 +229,10 @@ describe('connectionText', () => {
     expect(connectionText(connected, waiting)).toBe(text);
   });
 
-  it('after a minute tells you to restart both apps', () => {
-    expect(connectionText(0, 60)).toContain('restart both apps');
+  it('after a minute says what to check', () => {
+    expect(connectionText(0, 60)).toBe(
+      'Still looking for the other device. Check that it is running and shows the same code as this page. A different code: paste that one here. The same code: restart both apps.',
+    );
   });
 });
 

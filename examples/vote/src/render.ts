@@ -29,7 +29,7 @@ export function connectionText(connected: number, waiting?: number): string {
   if (connected === 0 && waiting !== undefined) {
     return waiting < 60
       ? 'Joined. Looking for the other device…'
-      : 'Still looking for the other device. A first connection can be slow: wait a little, then restart both apps.';
+      : 'Still looking for the other device. Check that it is running and shows the same code as this page. A different code: paste that one here. The same code: restart both apps.';
   }
   if (connected === 0) return 'No other device yet';
   return connected === 1
