@@ -119,26 +119,27 @@ export function createSyncWith<T>(
     }
   };
 
-  const connected = () => {
+  function connected(): number {
     let count = 0;
     for (const peer of peers.values()) if (peer.counted) count++;
     return count;
-  };
+  }
 
-  const hear = (peer: Peer<T>, conn: ConnPort, now: number) => {
-    peer.conns.set(conn, { bytes: conn.rawBytesRead, at: now });
-  };
+  function hear(peer: Peer<T>, conn: ConnPort): void {
+    peer.conns.set(conn, { bytes: conn.rawBytesRead, at: Date.now() });
+  }
 
   /** Returns whether the peer's counted state changed. */
-  const recount = (peer: Peer<T>, now: number): boolean => {
+  function recount(peer: Peer<T>): boolean {
     const before = peer.counted;
+    const now = Date.now();
     peer.counted = [...peer.conns.values()].some(
       ({ at }) => now - at < SILENT_MS,
     );
     return peer.counted !== before;
-  };
+  }
 
-  const peerFor = (id: string): Peer<T> => {
+  function peerFor(id: string): Peer<T> {
     const existing = peers.get(id);
     if (existing !== undefined) return existing;
     const created: Peer<T> = {
@@ -150,7 +151,7 @@ export function createSyncWith<T>(
     };
     peers.set(id, created);
     return created;
-  };
+  }
 
   const prune = () => {
     for (const [id, peer] of peers) {
@@ -182,8 +183,8 @@ export function createSyncWith<T>(
     const short = id.slice(0, 8);
     const peer = peerFor(id);
     conn.setKeepAlive(KEEP_ALIVE_MS);
-    hear(peer, conn, Date.now());
-    recount(peer, Date.now());
+    hear(peer, conn);
+    recount(peer);
     console.log(`[sync] peer ${short} connected (${connected()} connected)`);
     if (selfLine !== undefined) conn.write(selfLine);
 
@@ -238,14 +239,14 @@ export function createSyncWith<T>(
     });
     conn.on('data', (chunk) => {
       if (peer.conns.has(conn)) {
-        hear(peer, conn, Date.now());
-        if (recount(peer, Date.now())) fire();
+        hear(peer, conn);
+        if (recount(peer)) fire();
       }
       reader.push(chunk);
     });
     conn.on('close', () => {
       if (!peer.conns.delete(conn)) return;
-      recount(peer, Date.now());
+      recount(peer);
       console.log(
         `[sync] peer ${short} disconnected (${connected()} connected)`,
       );
@@ -264,9 +265,9 @@ export function createSyncWith<T>(
     let changed = false;
     for (const peer of peers.values()) {
       for (const [conn, { bytes }] of peer.conns) {
-        if (late || conn.rawBytesRead !== bytes) hear(peer, conn, now);
+        if (late || conn.rawBytesRead !== bytes) hear(peer, conn);
       }
-      if (recount(peer, now)) changed = true;
+      if (recount(peer)) changed = true;
     }
     if (changed) fire();
   }, CHECK_MS);

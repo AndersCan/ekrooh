@@ -12,8 +12,8 @@ declare const Bare: { argv?: string[]; exit(code: number): void };
  * Two-peer smoke for `@ekrooh/bare/sync` under `bare`, on a local DHT
  * bootstrapper (no network). Checks: (S1) two devices exchange values,
  * (S2) a device recreated from the same storage keeps its room, peer id and
- * last published value, and the other side ends with exactly two values, (S3) a bad invite is an
- * error value. Prints `[sync-smoke] ok` and exits 0, or exits 1.
+ * last published value, and the other side ends with two values, (S3) a bad invite is an
+ * error value, (S4) an idle pair stays counted. Prints `[sync-smoke] ok` and exits 0, or exits 1.
  * Config: `<dir>` (a directory with `a/` and `b/` subdirectories).
  */
 type Counts = Record<string, number>;
@@ -103,6 +103,16 @@ async function run() {
       CONNECT_BUDGET,
       () => totalOf(a) === 3 && totalOf(b) === 3,
     );
+
+    // S4: an idle pair stays counted (keep-alives reach the real connection)
+    const idleStart = Date.now();
+    while (Date.now() - idleStart < 10_000) {
+      const elapsed = Date.now() - idleStart;
+      if (a.connected() !== 1 || b.connected() !== 1) {
+        throw new Error(`S4 idle peer dropped after ${elapsed} ms`);
+      }
+      await sleep(100);
+    }
 
     // S2
     const room = b.invite();

@@ -338,32 +338,38 @@ describe('sync engine liveness', () => {
   afterEach(() => vi.useRealTimers());
 
   it('keeps counting a device whose keep-alives arrive', async () => {
-    const listener = vi.fn();
-    sync.onChange(listener);
+    const changes = { n: 0 };
+    sync.onChange(() => {
+      changes.n++;
+    });
     const conn = swarm.connect(2);
-    listener.mockClear();
+    changes.n = 0;
     for (let second = 0; second < 60; second++) {
       if (second % 2 === 1) conn.rawBytesRead += 20;
       await vi.advanceTimersByTimeAsync(1000);
       expect(sync.connected()).toBe(1);
     }
-    expect(listener).not.toHaveBeenCalled();
+    expect(changes.n).toBe(0);
     await sync.close();
     expect(vi.getTimerCount()).toBe(0);
   });
 
   it('stops counting a silent device but keeps its connection', async () => {
-    const listener = vi.fn();
+    const changes = { n: 0 };
     const conn = swarm.connect(2);
     conn.rawBytesRead += 20;
     conn.receive(line({ tea: 1 }));
-    sync.onChange(listener);
+    sync.onChange(() => {
+      changes.n++;
+    });
     await vi.advanceTimersByTimeAsync(5000);
     expect(sync.connected()).toBe(1);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(sync.connected()).toBe(0);
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(conn.destroyed).toBe(false);
+    expect({
+      connected: sync.connected(),
+      changes: changes.n,
+      destroyed: conn.destroyed,
+    }).toEqual({ connected: 0, changes: 1, destroyed: false });
   });
 
   it('counts a silent device again the moment a line arrives', async () => {
@@ -371,22 +377,26 @@ describe('sync engine liveness', () => {
     conn.receive(line({ tea: 1 }));
     await vi.advanceTimersByTimeAsync(6000);
     expect(sync.connected()).toBe(0);
-    const listener = vi.fn();
-    sync.onChange(listener);
+    const changes = { n: 0 };
+    sync.onChange(() => {
+      changes.n++;
+    });
     conn.receive(line({ tea: 1 }));
     expect(sync.connected()).toBe(1);
-    expect(listener).toHaveBeenCalledTimes(1);
+    expect(changes.n).toBe(1);
   });
 
   it('does not drop devices after this device was suspended', async () => {
-    const listener = vi.fn();
+    const changes = { n: 0 };
     swarm.connect(2);
-    sync.onChange(listener);
+    sync.onChange(() => {
+      changes.n++;
+    });
     await vi.advanceTimersByTimeAsync(5000);
     vi.setSystemTime(Date.now() + 1001);
     await vi.advanceTimersByTimeAsync(1000);
     expect(sync.connected()).toBe(1);
-    expect(listener).not.toHaveBeenCalled();
+    expect(changes.n).toBe(0);
     await vi.advanceTimersByTimeAsync(4000);
     vi.setSystemTime(Date.now() + 1000);
     await vi.advanceTimersByTimeAsync(1000);
