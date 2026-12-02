@@ -22,6 +22,8 @@ type Handler = (...args: never[]) => void;
 class FakeConn implements ConnPort {
   written: string[] = [];
   destroyed = false;
+  rawBytesRead = 0;
+  keepAlive = 0;
   handlers = new Map<string, Handler[]>();
   constructor(public remotePublicKey: Uint8Array) {}
   write(data: string) {
@@ -37,6 +39,9 @@ class FakeConn implements ConnPort {
   }
   destroy() {
     this.destroyed = true;
+  }
+  setKeepAlive(ms: number) {
+    this.keepAlive = ms;
   }
   receive(text: string) {
     this.emit('data', Buffer.from(text));
@@ -93,7 +98,10 @@ beforeEach(() => {
   expect(error).toBeNull();
   sync = made!;
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(async () => {
+  await sync.close();
+  vi.restoreAllMocks();
+});
 
 const peerId = (id: number) => Buffer.alloc(32, id).toString('hex');
 
@@ -139,6 +147,7 @@ describe('sync engine', () => {
     sync.onChange(listener);
     const conn = swarm.connect(2);
     listener.mockClear();
+    expect(conn.keepAlive).toBe(2000);
     conn.receive(line({ a: 1 }));
     conn.receive(line({ a: 1 }));
     expect(listener).toHaveBeenCalledTimes(1);
@@ -233,6 +242,7 @@ describe('sync engine', () => {
     expect(swarm.left[0]!.equals(topicForInvite(oldCode))).toBe(true);
     expect(swarm.joined[1]!.equals(topicForInvite(code))).toBe(true);
     expect(listener).toHaveBeenCalledTimes(1);
+    conn.receive(line({ a: 2 }));
     conn.emit('close');
     expect(listener).toHaveBeenCalledTimes(1);
   });
@@ -310,6 +320,87 @@ describe('sync engine', () => {
         l.includes(`peer ${peerId(2).slice(0, 8)} connected (1 connected)`),
       ),
     ).toBe(true);
+  });
+});
+
+describe('sync engine liveness', () => {
+  beforeEach(async () => {
+    await sync.close();
+    vi.useFakeTimers();
+    swarm = new FakeSwarm();
+    const [error, created] = createSyncWith<Counts>(
+      { parse },
+      { createSwarm: () => swarm },
+    );
+    if (error !== null) throw new Error(error.message);
+    sync = created;
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('keeps counting a device whose keep-alives arrive', async () => {
+    const changes = { n: 0 };
+    sync.onChange(() => {
+      changes.n++;
+    });
+    const conn = swarm.connect(2);
+    changes.n = 0;
+    for (let second = 0; second < 60; second++) {
+      if (second % 2 === 1) conn.rawBytesRead += 20;
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sync.connected()).toBe(1);
+    }
+    expect(changes.n).toBe(0);
+    await sync.close();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('stops counting a silent device but keeps its connection', async () => {
+    const changes = { n: 0 };
+    const conn = swarm.connect(2);
+    conn.rawBytesRead += 20;
+    conn.receive(line({ tea: 1 }));
+    sync.onChange(() => {
+      changes.n++;
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sync.connected()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect({
+      connected: sync.connected(),
+      changes: changes.n,
+      destroyed: conn.destroyed,
+    }).toEqual({ connected: 0, changes: 1, destroyed: false });
+  });
+
+  it('counts a silent device again the moment a line arrives', async () => {
+    const conn = swarm.connect(2);
+    conn.receive(line({ tea: 1 }));
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(sync.connected()).toBe(0);
+    const changes = { n: 0 };
+    sync.onChange(() => {
+      changes.n++;
+    });
+    conn.receive(line({ tea: 1 }));
+    expect(sync.connected()).toBe(1);
+    expect(changes.n).toBe(1);
+  });
+
+  it('does not drop devices after this device was suspended', async () => {
+    const changes = { n: 0 };
+    swarm.connect(2);
+    sync.onChange(() => {
+      changes.n++;
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    vi.setSystemTime(Date.now() + 1001);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sync.connected()).toBe(1);
+    expect(changes.n).toBe(0);
+    await vi.advanceTimersByTimeAsync(4000);
+    vi.setSystemTime(Date.now() + 1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sync.connected()).toBe(0);
   });
 });
 
