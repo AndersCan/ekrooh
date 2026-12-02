@@ -15,7 +15,7 @@ import {
   type Sync,
   type SwarmPort,
 } from './sync-engine';
-import { topicForInvite } from './invite';
+import { roomProof, topicForInvite } from './invite';
 
 type Handler = (...args: never[]) => void;
 
@@ -25,7 +25,10 @@ class FakeConn implements ConnPort {
   rawBytesRead = 0;
   keepAlive = 0;
   handlers = new Map<string, Handler[]>();
-  constructor(public remotePublicKey: Uint8Array) {}
+  constructor(
+    public remotePublicKey: Uint8Array,
+    public handshakeHash: Uint8Array,
+  ) {}
   write(data: string) {
     this.written.push(data);
   }
@@ -53,6 +56,7 @@ class FakeSwarm implements SwarmPort {
   joined: Buffer[] = [];
   left: Buffer[] = [];
   destroyedCount = 0;
+  connections = 0;
   connectionCb: ((c: ConnPort) => void) | undefined;
   on(event: string, cb: (...a: never[]) => void) {
     if (event === 'connection') this.connectionCb = cb as never;
@@ -66,8 +70,13 @@ class FakeSwarm implements SwarmPort {
   destroy() {
     this.destroyedCount++;
   }
+  /** Each connection gets its own handshake hash, as Noise gives. */
   connect(id: number) {
-    const conn = new FakeConn(Buffer.alloc(32, id));
+    this.connections++;
+    const conn = new FakeConn(
+      Buffer.alloc(32, id),
+      Buffer.alloc(32, 100 + this.connections),
+    );
     this.connectionCb?.(conn);
     return conn;
   }
@@ -78,7 +87,27 @@ const parse = (raw: unknown): Counts | undefined =>
   typeof raw === 'object' && raw !== null && !Array.isArray(raw)
     ? (raw as Counts)
     : undefined;
-const line = (value: unknown, v = 1) => `${JSON.stringify({ v, value })}\n`;
+const line = (value: unknown, v = 2) => `${JSON.stringify({ v, value })}\n`;
+const proofLine = (proof: string) => `${JSON.stringify({ v: 2, proof })}\n`;
+const OUR_KEY = Buffer.alloc(32, 1);
+
+/** The proof a device holding `code` sends on `conn`. */
+const proofFrom = (conn: FakeConn, code: string) =>
+  roomProof({
+    code,
+    handshakeHash: conn.handshakeHash,
+    publicKey: conn.remotePublicKey,
+  });
+/** The proof this device sends on `conn` for room `code`. */
+const ourLine = (conn: FakeConn, code: string) =>
+  proofLine(
+    roomProof({ code, handshakeHash: conn.handshakeHash, publicKey: OUR_KEY }),
+  );
+/** A peer shows `code` on `conn`; from then on its values count. */
+const enter = (conn: FakeConn, code = sync.invite()) => {
+  conn.receive(proofLine(proofFrom(conn, code)));
+  return conn;
+};
 
 let swarm: FakeSwarm;
 let sync: Sync<Counts>;
@@ -111,28 +140,42 @@ describe('sync engine', () => {
     expect(swarm.joined[0]!.equals(topicForInvite(sync.invite()))).toBe(true);
   });
 
-  it('sends the self value first on connect', () => {
+  it('sends our room proof on connect, then the self value once the peer proves the room', () => {
     sync.publish({ tea: 1 });
     const conn = swarm.connect(2);
-    expect(conn.written).toEqual([line({ tea: 1 })]);
+    expect(conn.written).toEqual([ourLine(conn, sync.invite())]);
+    enter(conn);
+    expect(conn.written).toEqual([
+      ourLine(conn, sync.invite()),
+      line({ tea: 1 }),
+    ]);
   });
 
-  it('sends nothing on connect before a value is published', () => {
-    expect(swarm.connect(2).written).toEqual([]);
+  it('sends nothing but the proof on connect before a value is published', () => {
+    const conn = swarm.connect(2);
+    enter(conn);
+    expect(conn.written).toEqual([ourLine(conn, sync.invite())]);
   });
 
-  it('publish writes to every open connection', () => {
-    const a = swarm.connect(2);
-    const b = swarm.connect(3);
+  it('publish writes to every proven connection', () => {
+    const a = enter(swarm.connect(2));
+    const b = enter(swarm.connect(3));
     sync.publish({ tea: 2 });
-    expect(a.written).toEqual([line({ tea: 2 })]);
-    expect(b.written).toEqual([line({ tea: 2 })]);
+    expect(a.written).toEqual([ourLine(a, sync.invite()), line({ tea: 2 })]);
+    expect(b.written).toEqual([ourLine(b, sync.invite()), line({ tea: 2 })]);
+  });
+
+  it('publish does not write to a peer that has not proven the room', () => {
+    const conn = swarm.connect(2);
+    sync.publish({ tea: 2 });
+    expect(conn.written).toEqual([ourLine(conn, sync.invite())]);
+    expect(sync.connected()).toBe(0);
   });
 
   it('lists self first, then peers by id', () => {
     sync.publish({ me: 1 });
-    swarm.connect(9).receive(line({ n: 9 }));
-    swarm.connect(3).receive(line({ n: 3 }));
+    enter(swarm.connect(9)).receive(line({ n: 9 }));
+    enter(swarm.connect(3)).receive(line({ n: 3 }));
     const values = sync.values();
     expect(values.map((v) => v.self)).toEqual([true, false, false]);
     expect(values.map((v) => v.peer)).toEqual([
@@ -145,7 +188,7 @@ describe('sync engine', () => {
   it('fires onChange once for the same line twice', () => {
     const listener = vi.fn();
     sync.onChange(listener);
-    const conn = swarm.connect(2);
+    const conn = enter(swarm.connect(2));
     listener.mockClear();
     expect(conn.keepAlive).toBe(2000);
     conn.receive(line({ a: 1 }));
@@ -156,7 +199,7 @@ describe('sync engine', () => {
   });
 
   it('reads a line split across chunks', () => {
-    const conn = swarm.connect(2);
+    const conn = enter(swarm.connect(2));
     const text = line({ a: 1 });
     conn.receive(text.slice(0, 5));
     conn.receive(text.slice(5));
@@ -164,14 +207,15 @@ describe('sync engine', () => {
   });
 
   it('ignores wrong version, bad JSON and rejected values, one log each', () => {
-    const conn = swarm.connect(2);
-    conn.receive(line({ a: 1 }, 2));
+    const conn = enter(swarm.connect(2));
+    conn.receive(line({ a: 1 }, 1));
     conn.receive(line({ a: 1 }, 3));
     conn.receive('not json\nalso not\n');
     conn.receive(line(5));
     conn.receive(line('x'));
     expect(sync.values()).toEqual([]);
-    expect(logs.filter((l) => l.includes('uses sync v2'))).toHaveLength(1);
+    expect(logs.filter((l) => l.includes('uses sync v1'))).toHaveLength(1);
+    expect(logs.filter((l) => l.includes('uses sync v3'))).toHaveLength(0);
     expect(logs.filter((l) => l.includes('bad message'))).toHaveLength(1);
     expect(
       logs.filter((l) => l.includes('value this app does not accept')),
@@ -188,7 +232,7 @@ describe('sync engine', () => {
       },
       { createSwarm: () => swarm2 },
     );
-    swarm2.connect(2).receive(line({ a: 1 }));
+    enter(swarm2.connect(2), s2!.invite()).receive(line({ a: 1 }));
     expect(s2!.values()).toEqual([]);
   });
 
@@ -202,7 +246,7 @@ describe('sync engine', () => {
   });
 
   it('keeps a disconnected peer value and lowers connected()', () => {
-    const conn = swarm.connect(2);
+    const conn = enter(swarm.connect(2));
     conn.receive(line({ a: 1 }));
     expect(sync.connected()).toBe(1);
     conn.emit('close');
@@ -211,9 +255,9 @@ describe('sync engine', () => {
   });
 
   it('keeps a peer connected when a newer connection opens before the old one closes', () => {
-    const old = swarm.connect(2);
+    const old = enter(swarm.connect(2));
     old.receive(line({ a: 1 }));
-    const fresh = swarm.connect(2);
+    const fresh = enter(swarm.connect(2));
     expect(sync.connected()).toBe(1);
     old.emit('close');
     expect(sync.connected()).toBe(1);
@@ -230,7 +274,7 @@ describe('sync engine', () => {
   it('join clears peers, leaves the old topic and joins the new one', () => {
     const listener = vi.fn();
     const oldCode = sync.invite();
-    const conn = swarm.connect(2);
+    const conn = enter(swarm.connect(2));
     conn.receive(line({ a: 1 }));
     sync.onChange(listener);
     const code = 'ab'.repeat(16);
@@ -249,7 +293,7 @@ describe('sync engine', () => {
 
   it('keeps at most 16 devices when many connect and disconnect', () => {
     for (let id = 2; id <= 100; id++) {
-      const conn = swarm.connect(id);
+      const conn = enter(swarm.connect(id));
       conn.receive(line({ n: id }));
       conn.emit('close');
     }
@@ -258,7 +302,7 @@ describe('sync engine', () => {
   });
 
   it('does not show old-room values after join and reconnect', () => {
-    swarm.connect(2).receive(line({ n: 2 }));
+    enter(swarm.connect(2)).receive(line({ n: 2 }));
     sync.join('ab'.repeat(16));
     expect(sync.values()).toEqual([]);
     swarm.connect(3);
@@ -297,7 +341,7 @@ describe('sync engine', () => {
       throw new Error('bad listener');
     });
     sync.onChange(good);
-    swarm.connect(2);
+    enter(swarm.connect(2));
     expect(
       logs.some((l) => l.includes('onChange listener failed: bad listener')),
     ).toBe(true);
@@ -308,18 +352,86 @@ describe('sync engine', () => {
     const listener = vi.fn();
     const off = sync.onChange(listener);
     off();
-    swarm.connect(2);
+    enter(swarm.connect(2));
     expect(listener).not.toHaveBeenCalled();
   });
 
   it('logs only a short room prefix and peer id', () => {
-    swarm.connect(2);
+    enter(swarm.connect(2));
     expect(logs.some((l) => l.includes(sync.invite()))).toBe(false);
     expect(
       logs.some((l) =>
         l.includes(`peer ${peerId(2).slice(0, 8)} connected (1 connected)`),
       ),
     ).toBe(true);
+  });
+});
+
+describe('sync engine room proof', () => {
+  const OTHER_CODE = 'cd'.repeat(16);
+
+  it('refuses a peer whose proof is for another code: no count, no value, disconnected', () => {
+    const conn = swarm.connect(2);
+    conn.receive(proofLine(proofFrom(conn, OTHER_CODE)));
+    expect(conn.destroyed).toBe(true);
+    expect(sync.connected()).toBe(0);
+    sync.publish({ tea: 1 });
+    expect(conn.written).toEqual([ourLine(conn, sync.invite())]);
+    expect(logs.some((l) => l.includes("did not prove this room's code"))).toBe(
+      true,
+    );
+  });
+
+  it('refuses a proof made with another device key', () => {
+    const conn = swarm.connect(2);
+    conn.receive(
+      proofLine(
+        roomProof({
+          code: sync.invite(),
+          handshakeHash: conn.handshakeHash,
+          publicKey: Buffer.alloc(32, 9),
+        }),
+      ),
+    );
+    expect(conn.destroyed).toBe(true);
+    expect(sync.connected()).toBe(0);
+  });
+
+  it('refuses a proof copied from another connection', () => {
+    const first = swarm.connect(2);
+    const second = swarm.connect(2);
+    second.receive(proofLine(proofFrom(first, sync.invite())));
+    expect(second.destroyed).toBe(true);
+    expect(first.destroyed).toBe(false);
+    expect(sync.connected()).toBe(0);
+  });
+
+  it('refuses a key-only peer that sends a value without a proof', () => {
+    const conn = swarm.connect(2);
+    conn.receive(line({ a: 1 }));
+    expect(conn.destroyed).toBe(true);
+    expect(sync.values()).toEqual([]);
+    expect(sync.connected()).toBe(0);
+  });
+
+  it('counts and sends to a peer that proves the room', () => {
+    const conn = swarm.connect(2);
+    expect(sync.connected()).toBe(0);
+    enter(conn);
+    expect(conn.destroyed).toBe(false);
+    expect(sync.connected()).toBe(1);
+  });
+
+  it('refuses a peer that proved the old room after join, and admits one for the new room', () => {
+    const oldCode = sync.invite();
+    const newCode = 'ab'.repeat(16);
+    sync.join(newCode);
+    const stale = swarm.connect(2);
+    stale.receive(proofLine(proofFrom(stale, oldCode)));
+    expect(stale.destroyed).toBe(true);
+    const fresh = enter(swarm.connect(3), newCode);
+    expect(fresh.destroyed).toBe(false);
+    expect(sync.connected()).toBe(1);
   });
 });
 
@@ -342,7 +454,7 @@ describe('sync engine liveness', () => {
     sync.onChange(() => {
       changes.n++;
     });
-    const conn = swarm.connect(2);
+    const conn = enter(swarm.connect(2));
     changes.n = 0;
     for (let second = 0; second < 60; second++) {
       if (second % 2 === 1) conn.rawBytesRead += 20;
@@ -356,7 +468,7 @@ describe('sync engine liveness', () => {
 
   it('stops counting a silent device but keeps its connection', async () => {
     const changes = { n: 0 };
-    const conn = swarm.connect(2);
+    const conn = enter(swarm.connect(2));
     conn.rawBytesRead += 20;
     conn.receive(line({ tea: 1 }));
     sync.onChange(() => {
@@ -373,7 +485,7 @@ describe('sync engine liveness', () => {
   });
 
   it('counts a silent device again the moment a line arrives', async () => {
-    const conn = swarm.connect(2);
+    const conn = enter(swarm.connect(2));
     conn.receive(line({ tea: 1 }));
     await vi.advanceTimersByTimeAsync(6000);
     expect(sync.connected()).toBe(0);
@@ -388,7 +500,7 @@ describe('sync engine liveness', () => {
 
   it('does not drop devices after this device was suspended', async () => {
     const changes = { n: 0 };
-    swarm.connect(2);
+    enter(swarm.connect(2));
     sync.onChange(() => {
       changes.n++;
     });
@@ -444,17 +556,22 @@ describe('sync engine saved value', () => {
     expect(start().sync.values()[0]?.value).toEqual({ tea: 2 });
   });
 
-  it('sends a restored value to a peer that connects', async () => {
+  it('sends a restored value to a peer that proves the room', async () => {
     const a = start();
     a.sync.publish({ tea: 2 });
     await a.sync.close();
     const b = start();
-    expect(b.swarm.connect(2).written).toEqual([line({ tea: 2 })]);
+    const conn = b.swarm.connect(2);
+    enter(conn, b.sync.invite());
+    expect(conn.written).toEqual([
+      ourLine(conn, b.sync.invite()),
+      line({ tea: 2 }),
+    ]);
   });
 
   it('does not save other devices', async () => {
     const a = start();
-    a.swarm.connect(2).receive(line({ coffee: 1 }));
+    enter(a.swarm.connect(2), a.sync.invite()).receive(line({ coffee: 1 }));
     await a.sync.close();
     expect(fs.existsSync(valuesFile())).toBe(false);
     expect(start().sync.values()).toEqual([]);
@@ -491,7 +608,8 @@ describe('sync engine saved value', () => {
   it('refuses the vote and changes nothing when the save fails', () => {
     const a = start();
     a.sync.publish({ tea: 1 });
-    const conn = a.swarm.connect(2);
+    const code = a.sync.invite();
+    const conn = enter(a.swarm.connect(2), code);
     const before = conn.written.length;
     fs.rmSync(valuesFile());
     fs.mkdirSync(`${valuesFile()}.tmp`);
@@ -499,7 +617,8 @@ describe('sync engine saved value', () => {
     expect(error?.code).toBe('sync/save-failed');
     expect(a.sync.values()[0]?.value).toEqual({ tea: 1 });
     expect(conn.written).toHaveLength(before);
-    expect(a.swarm.connect(3).written).toEqual([line({ tea: 1 })]);
+    const late = enter(a.swarm.connect(3), code);
+    expect(late.written).toEqual([ourLine(late, code), line({ tea: 1 })]);
   });
 
   it('does not touch the disk without storage', () => {
@@ -521,7 +640,8 @@ describe('sync engine saved value', () => {
     );
     expect(error).toBeNull();
     expect(made!.values()).toEqual([]);
-    expect(s.connect(2).written).toEqual([]);
+    const conn = enter(s.connect(2), made!.invite());
+    expect(conn.written).toEqual([ourLine(conn, made!.invite())]);
   });
 
   it('does not save a value that cannot be encoded', () => {

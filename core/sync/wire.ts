@@ -6,11 +6,16 @@ export const MAX_VALUE_BYTES = 16 * 1024;
 /** Largest line a peer may send before the connection is dropped. */
 export const MAX_LINE_BYTES = 32 * 1024;
 
-/** One wire line: `{"v":1,"value":<json>}\n`. */
+/** The first line each way on a connection: this device's room proof. */
+export function encodeProofLine(proof: string): string {
+  return `${JSON.stringify({ v: 2, proof })}\n`;
+}
+
+/** One wire line: `{"v":2,"value":<json>}\n`. */
 export function encodeSyncLine(value: unknown): Either<CoreError, string> {
   let json: string | undefined;
   try {
-    json = JSON.stringify({ v: 1, value });
+    json = JSON.stringify({ v: 2, value });
   } catch {
     json = undefined;
   }

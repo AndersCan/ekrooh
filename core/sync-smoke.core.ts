@@ -3,17 +3,17 @@ import path from 'bare-path';
 import DHT from 'hyperdht';
 import Hyperswarm from 'hyperswarm';
 import UDX from 'udx-native';
+import { createInviteCode } from './sync/invite';
 import { createSyncWith, type Sync, type SwarmPort } from './sync/sync-engine';
 
 /** Global provided by the Bare runtime. */
 declare const Bare: { argv?: string[]; exit(code: number): void };
 
 /**
- * Two-peer smoke for `@ekrooh/bare/sync` under `bare`, on a local DHT
- * bootstrapper (no network). Checks: (S1) two devices exchange values,
- * (S2) a device recreated from the same storage keeps its room, peer id and
- * last published value, and the other side ends with exactly two values, (S3) a bad invite is an
- * error value. Prints `[sync-smoke] ok` and exits 0, or exits 1.
+ * Two-peer smoke for `@ekrooh/bare/sync` under `bare` on a local DHT. S1:
+ * values exchange. S2: a restarted device keeps room and value. S3: a bad
+ * invite is an error. S4: a device that left a room is not counted or sent
+ * values there, either way round. Prints `[sync-smoke] ok` or exits 1.
  * Config: `<dir>` (a directory with `a/` and `b/` subdirectories).
  */
 type Counts = Record<string, number>;
@@ -39,6 +39,48 @@ async function reservePort(): Promise<number> {
   const port = socket.address().port;
   await socket.close();
   return port;
+}
+
+type LeaveRound = {
+  room: string;
+  leaver: Sync<Counts>;
+  stayer: Sync<Counts>;
+  round: number;
+};
+
+/** `leaver` joins a new room, then comes back to `room`; `stayer` stays in
+ * `room`. `round` makes each round's values unique. */
+async function leaveAndReturn(options: LeaveRound) {
+  const { room, leaver, stayer, round } = options;
+  const [leaveError] = leaver.join(createInviteCode());
+  if (leaveError !== null) throw leaveError;
+  const leftValue = 100 + round;
+  const stayedValue = 200 + round;
+  leaver.publish({ n: leftValue });
+  stayer.publish({ n: stayedValue });
+  for (let tick = 0; tick < 10; tick++) {
+    await sleep(1000);
+    if (leaver.connected() !== 0 || stayer.connected() !== 0) {
+      throw new Error(`S4 round ${round} still connected after leaving`);
+    }
+  }
+  const sees = (sync: Sync<Counts>, n: number) =>
+    sync.values().some((v) => v.value.n === n);
+  if (sees(leaver, stayedValue) || sees(stayer, leftValue)) {
+    throw new Error(`S4 round ${round} got a value from the room it left`);
+  }
+  const [backError] = leaver.join(room);
+  if (backError !== null) throw backError;
+  await until(
+    `S4 round ${round} rejoin`,
+    CONNECT_BUDGET * 2,
+    () => leaver.connected() === 1 && stayer.connected() === 1,
+  );
+  await until(
+    `S4 round ${round} values`,
+    CONNECT_BUDGET,
+    () => sees(leaver, stayedValue) && sees(stayer, leftValue),
+  );
 }
 
 function resolveDir(): string {
@@ -124,6 +166,12 @@ async function run() {
     if (a.values().length !== 2) {
       throw new Error(`S2 expected 2 values, got ${a.values().length}`);
     }
+
+    /* S4: whichever device dialled, the one that leaves gets no count and no
+     * value from the room it left, and both are back once it rejoins. */
+    const roomCode = a.invite();
+    await leaveAndReturn({ room: roomCode, leaver: b, stayer: a, round: 0 });
+    await leaveAndReturn({ room: roomCode, leaver: a, stayer: b, round: 1 });
     console.log('[sync-smoke] ok');
   } finally {
     await a.close();

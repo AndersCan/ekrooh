@@ -1,9 +1,14 @@
 import { err, ok } from '../messages/errors';
 import type { CoreError, Either } from '../messages/types';
-import { parseInviteCode, topicForInvite } from './invite';
+import { parseInviteCode, roomProof, topicForInvite } from './invite';
 import { loadSyncState, saveSyncState } from './sync-state-file';
 import { loadSelfValue, saveSelfValue } from './sync-values-file';
-import { MAX_LINE_BYTES, createLineReader, encodeSyncLine } from './wire';
+import {
+  createLineReader,
+  encodeProofLine,
+  encodeSyncLine,
+  MAX_LINE_BYTES,
+} from './wire';
 
 export type SyncOptions<T> = {
   /** Existing directory for this device's sync identity, current room and
@@ -43,6 +48,8 @@ export interface Sync<T> {
 /** The slice of a Hyperswarm connection the engine uses. */
 export interface ConnPort {
   remotePublicKey: Uint8Array;
+  /** Noise handshake hash: the same on both ends, different per connection. */
+  handshakeHash: Uint8Array;
   write(data: string): unknown;
   on(event: 'data', cb: (chunk: Uint8Array) => void): unknown;
   on(event: 'error', cb: (error: unknown) => void): unknown;
@@ -63,8 +70,12 @@ export interface SwarmPort {
   destroy(): unknown;
 }
 
+/** One connection to a peer. Until the peer's room proof checks out, the
+ * connection is neither counted nor sent a value. */
+type Link = { bytes: number; at: number; proven: boolean };
+
 type Peer<T> = {
-  conns: Map<ConnPort, { bytes: number; at: number }>;
+  conns: Map<ConnPort, Link>;
   raw: string | undefined;
   value: T | undefined;
   warned: Set<string>;
@@ -126,7 +137,10 @@ export function createSyncWith<T>(
   }
 
   function hear(peer: Peer<T>, conn: ConnPort): void {
-    peer.conns.set(conn, { bytes: conn.rawBytesRead, at: Date.now() });
+    const link = peer.conns.get(conn);
+    if (link === undefined) return;
+    link.bytes = conn.rawBytesRead;
+    link.at = Date.now();
   }
 
   /** Returns whether the peer's counted state changed. */
@@ -134,9 +148,19 @@ export function createSyncWith<T>(
     const before = peer.counted;
     const now = Date.now();
     peer.counted = [...peer.conns.values()].some(
-      ({ at }) => now - at < SILENT_MS,
+      ({ at, proven }) => proven && now - at < SILENT_MS,
     );
     return peer.counted !== before;
+  }
+
+  /** The room proof for one connection, made with the key of the device
+   * that sent it. */
+  function proofFor(conn: ConnPort, publicKey: Uint8Array): string {
+    return roomProof({
+      code: room,
+      handshakeHash: conn.handshakeHash,
+      publicKey,
+    });
   }
 
   function peerFor(id: string): Peer<T> {
@@ -183,10 +207,13 @@ export function createSyncWith<T>(
     const short = id.slice(0, 8);
     const peer = peerFor(id);
     conn.setKeepAlive(KEEP_ALIVE_MS);
-    hear(peer, conn);
-    recount(peer);
-    console.log(`[sync] peer ${short} connected (${connected()} connected)`);
-    if (selfLine !== undefined) conn.write(selfLine);
+    peer.conns.set(conn, {
+      bytes: conn.rawBytesRead,
+      at: Date.now(),
+      proven: false,
+    });
+    // Our proof goes first; the value follows once theirs checks out.
+    conn.write(encodeProofLine(proofFor(conn, swarm.keyPair.publicKey)));
 
     const reader = createLineReader({
       maxBytes: MAX_LINE_BYTES,
@@ -197,7 +224,8 @@ export function createSyncWith<T>(
         conn.destroy();
       },
       onLine: (line) => {
-        if (!peer.conns.has(conn)) return;
+        const link = peer.conns.get(conn);
+        if (link === undefined) return;
         let message: unknown;
         try {
           message = JSON.parse(line);
@@ -209,12 +237,31 @@ export function createSyncWith<T>(
           typeof message === 'object' && message !== null
             ? (message as Record<string, unknown>)
             : {};
-        if (record.v !== 1) {
+        if (record.v !== 2) {
           warnOnce(
             peer,
             'version',
             `[sync] peer ${short} uses sync v${String(record.v)}; update @ekrooh/bare on both devices`,
           );
+          return;
+        }
+        if (!link.proven) {
+          if (record.proof !== proofFor(conn, conn.remotePublicKey)) {
+            conn.destroy();
+            warnOnce(
+              peer,
+              'proof',
+              `[sync] peer ${short} did not prove this room's code; disconnected`,
+            );
+            return;
+          }
+          link.proven = true;
+          recount(peer);
+          if (selfLine !== undefined) conn.write(selfLine);
+          console.log(
+            `[sync] peer ${short} connected (${connected()} connected)`,
+          );
+          fire();
           return;
         }
         let parsed: T | undefined;
@@ -253,7 +300,6 @@ export function createSyncWith<T>(
       prune();
       fire();
     });
-    fire();
   });
 
   joinTopic();
@@ -300,7 +346,9 @@ export function createSyncWith<T>(
       selfLine = line;
       selfValue = value;
       for (const peer of peers.values()) {
-        for (const conn of peer.conns.keys()) conn.write(line);
+        for (const [conn, link] of peer.conns) {
+          if (link.proven) conn.write(line);
+        }
       }
       return ok(true);
     },

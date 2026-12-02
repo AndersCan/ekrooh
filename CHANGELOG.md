@@ -10,6 +10,11 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - `Sync.connected()` counts a device only while something arrives from it, so a closed or crashed device drops out after about 6 s instead of 14 to 16 s, and counts again as soon as it is heard. Idle connections send a keep-alive every 2 s.
+- A device that joins another room with `Sync.join` no longer stays connected to, or sends and receives values with, the devices it left. A device counts and is sent values only after it shows the room code.
+
+### Changed
+
+- Can break: sync wire v2. Each connection starts with a room proof line, and values are sent only after the peer's proof checks out. A device on 0.8.0 and one on this version refuse each other and print "update @ekrooh/bare on both devices" on both.
 
 ## [0.8.0] - 2026-11-19
 
