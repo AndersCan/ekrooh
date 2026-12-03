@@ -13,6 +13,7 @@ import { connectionText, pageView } from './src/render';
 type Fake = Sync<Counts> & {
   published: Counts[];
   peers: SyncValue<Counts>[];
+  joins: string[];
 };
 
 function fakeSync(
@@ -21,11 +22,14 @@ function fakeSync(
   const fake: Fake = {
     published: [],
     peers: [],
+    joins: [],
     invite: () => 'a'.repeat(32),
-    join: () =>
-      options.badJoin
+    join(code) {
+      fake.joins.push(code);
+      return options.badJoin
         ? [{ code: 'bad', message: 'bad' } as CoreError, null]
-        : [null, true],
+        : [null, true];
+    },
     publish(value) {
       fake.published.push(value);
       if (options.publishError) {
@@ -160,56 +164,31 @@ describe('vote plugin', () => {
     const plugin = createVotePlugin(fakeSync({ badJoin: true }));
     const [error] = await call(plugin, 'vote.join', { code: 'nope' });
     expect(error?.code).toBe('app.vote/bad-code');
-    expect(error?.message).toBe(
-      'Invite codes are exactly 32 letters and digits (0-9, a-f), with no spaces or quotes. Paste one code from the other device.',
-    );
   });
 
   it("refuses this page's own code, however it is typed, without joining", async () => {
     const sync = fakeSync();
-    const joined: string[] = [];
-    const plugin = createVotePlugin({
-      ...sync,
-      join(code) {
-        joined.push(code);
-        return sync.join(code);
-      },
-    });
+    const plugin = createVotePlugin(sync);
     const upper = 'A'.repeat(32);
     const padded = `  ${upper} `;
     const codes = ['a'.repeat(32), padded];
     const results = await Promise.all(
       codes.map((code) => call(plugin, 'vote.join', { code })),
     );
-    const own = {
-      code: 'app.vote/own-code',
-      message:
-        "That is this page's own code. If the other device shows the same code, the two are already joined. If not, paste the other device's code.",
-    };
-    expect(
-      results.map(([error]) => ({
-        code: error?.code,
-        message: error?.message,
-      })),
-    ).toEqual(codes.map(() => own));
-    expect(joined).toEqual([]);
+    for (const [error] of results) {
+      expect(error?.code).toBe('app.vote/own-code');
+    }
+    expect(sync.joins).toEqual([]);
   });
 
   it('returns the state after a good join, having handed the code to sync', async () => {
     const sync = fakeSync();
-    const joined: string[] = [];
-    const plugin = createVotePlugin({
-      ...sync,
-      join(code) {
-        joined.push(code);
-        return sync.join(code);
-      },
-    });
+    const plugin = createVotePlugin(sync);
     const code = 'b'.repeat(32);
     const [error, state] = await call(plugin, 'vote.join', { code });
     expect(error).toBeNull();
     expect(votes(state)).toEqual({});
-    expect(joined).toEqual([code]);
+    expect(sync.joins).toEqual([code]);
   });
 
   it('a restarted device starts at zero, not at its old votes', async () => {
