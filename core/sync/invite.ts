@@ -27,3 +27,25 @@ export function topicForInvite(code: string): Buffer {
     crypto.createHash('sha-256').update(`ekrooh/sync/v1\n${code}`).digest(),
   );
 }
+
+/** Proof that the sender holds the room code, for one connection: a hash of
+ * the code, the connection's Noise handshake hash and the sender's public
+ * key. The handshake hash is different on every connection, so a proof cannot
+ * be replayed on another one. A topic only finds peers; this proves the room. */
+export type RoomProofInput = {
+  code: string;
+  handshakeHash: Uint8Array;
+  publicKey: Uint8Array;
+};
+
+export function roomProof(input: RoomProofInput): string {
+  const parts = [
+    'ekrooh/sync/v2/proof',
+    input.code,
+    Buffer.from(input.handshakeHash).toString('hex'),
+    Buffer.from(input.publicKey).toString('hex'),
+  ];
+  return Buffer.from(
+    crypto.createHash('sha-256').update(parts.join('\n')).digest(),
+  ).toString('hex');
+}

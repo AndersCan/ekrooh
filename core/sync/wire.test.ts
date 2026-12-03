@@ -5,7 +5,7 @@ describe('encodeSyncLine', () => {
   it('round trips a value as one line', () => {
     const [error, line] = encodeSyncLine({ tea: 2 });
     expect(error).toBeNull();
-    expect(line).toBe('{"v":1,"value":{"tea":2}}\n');
+    expect(line).toBe('{"v":2,"value":{"tea":2}}\n');
   });
 
   it('accepts a value just under 16 KiB and rejects one over', () => {
