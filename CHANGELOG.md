@@ -7,23 +7,16 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-03
+
+This release changes the sync wire to v2 and how `Sync.publish` behaves when
+`storage` is set (see the "Can break" entries under Changed). In 0.x a breaking
+change bumps the minor version (as 0.7.0 did).
+
 ### Fixed
 
 - `Sync.connected()` counts a device only while something arrives from it, so a closed or crashed device drops out after about 6 s instead of 14 to 16 s, and counts again as soon as it is heard. Idle connections send a keep-alive every 2 s.
 - A device that joins another room with `Sync.join` no longer stays connected to, or sends and receives values with, the devices it left. A device counts and is sent values only after it shows the room code.
-
-### Changed
-
-- Can break: sync wire v2. Each connection starts with a room proof line, and values are sent only after the peer's proof checks out. A device on 0.7.0 or earlier still counts a device on this version as connected but receives none of its values. Each device prints "update @ekrooh/bare on both devices" when it receives a value from the other version, so when only one side has published, the line prints on that side only.
-
-## [0.8.0] - 2026-11-19
-
-This release changes how `Sync.publish` behaves when `storage` is set (see the
-"Can break" entry under Changed), and in 0.x a breaking change bumps the minor
-version (as 0.7.0 did).
-
-### Fixed
-
 - The page transport starts over on the next request after a `/login` that only timed out (the server answered late and left a session cookie), instead of staying on "Connecting…" until the app is foregrounded. A rejected `/login` still stays given up.
 - An invoke timeout always rejects: the messenger bounds its read of the log-tail response body, so a stalled body no longer leaves the call hanging.
 
@@ -34,6 +27,7 @@ version (as 0.7.0 did).
 
 ### Changed
 
+- Can break: sync wire v2. Each connection starts with a room proof line, and values are sent only after the peer's proof checks out. A device on 0.7.0 or earlier still counts a device on this version as connected but receives none of its values. Each device prints "update @ekrooh/bare on both devices" when it receives a value from the other version, so when only one side has published, the line prints on that side only.
 - Can break: `Sync.publish` returns `sync/save-failed` and changes nothing when `storage` is set but the value cannot be written (before, it never wrote). `values()` can now hold this device's value before the first `publish`.
 
 ## [0.7.0] - 2026-11-08
