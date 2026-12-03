@@ -65,11 +65,19 @@ export function createVotePlugin(sync: Sync<Counts>) {
         return ok(state());
       },
       join(args) {
-        const [error] = sync.join(args.code);
+        const code =
+          typeof args.code === 'string' ? args.code.trim().toLowerCase() : '';
+        if (code === sync.invite()) {
+          return err(
+            'app.vote/own-code',
+            "That is this page's own code. If the other device shows the same code, the two are already joined. If not, paste the other device's code.",
+          );
+        }
+        const [error] = sync.join(code);
         if (error) {
           return err(
             'app.vote/bad-code',
-            'That code does not look right. Copy it again from the other device.',
+            'Invite codes are exactly 32 letters and digits (0-9, a-f), with no spaces or quotes. Paste one code from the other device.',
           );
         }
         return ok(state());

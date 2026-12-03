@@ -100,8 +100,8 @@ npm run sync && npm run dev
    on both.
 
 The first connection goes over the public network and can take a minute. If
-the status says "Still looking for the other device", wait a little, then
-restart both (votes start from zero after a restart).
+the status says "Still looking for the other device", check that both show the
+same code, then restart both (votes start from zero after a restart).
 
 Measured on GitHub's 3-vCPU Mac runner with the Simulator opened before
 `npm run sync`, over two passing runs: your own steps from degit to the vote

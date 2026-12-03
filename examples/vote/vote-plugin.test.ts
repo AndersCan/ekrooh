@@ -10,7 +10,11 @@ import type { VoteState } from './src/vote-events';
 import { createJoinWait, submitJoin } from './src/join-wait';
 import { connectionText, pageView } from './src/render';
 
-type Fake = Sync<Counts> & { published: Counts[]; peers: SyncValue<Counts>[] };
+type Fake = Sync<Counts> & {
+  published: Counts[];
+  peers: SyncValue<Counts>[];
+  joins: string[];
+};
 
 function fakeSync(
   options: { publishError?: boolean; badJoin?: boolean } = {},
@@ -18,11 +22,14 @@ function fakeSync(
   const fake: Fake = {
     published: [],
     peers: [],
+    joins: [],
     invite: () => 'a'.repeat(32),
-    join: () =>
-      options.badJoin
+    join(code) {
+      fake.joins.push(code);
+      return options.badJoin
         ? [{ code: 'bad', message: 'bad' } as CoreError, null]
-        : [null, true],
+        : [null, true];
+    },
     publish(value) {
       fake.published.push(value);
       if (options.publishError) {
@@ -159,11 +166,35 @@ describe('vote plugin', () => {
     expect(error?.code).toBe('app.vote/bad-code');
   });
 
-  it('returns the state after a good join', async () => {
-    const plugin = createVotePlugin(fakeSync());
-    const [error, state] = await call(plugin, 'vote.join', { code: 'x' });
+  it('returns bad-code when the code is not text', async () => {
+    const plugin = createVotePlugin(fakeSync({ badJoin: true }));
+    const [error] = await call(plugin, 'vote.join', { code: 42 });
+    expect(error?.code).toBe('app.vote/bad-code');
+  });
+
+  it("refuses this page's own code, however it is typed, without joining", async () => {
+    const sync = fakeSync();
+    const plugin = createVotePlugin(sync);
+    const upper = 'A'.repeat(32);
+    const padded = `  ${upper} `;
+    const codes = ['a'.repeat(32), padded];
+    const results = await Promise.all(
+      codes.map((code) => call(plugin, 'vote.join', { code })),
+    );
+    for (const [error] of results) {
+      expect(error?.code).toBe('app.vote/own-code');
+    }
+    expect(sync.joins).toEqual([]);
+  });
+
+  it('returns the state after a good join, having handed the code to sync', async () => {
+    const sync = fakeSync();
+    const plugin = createVotePlugin(sync);
+    const code = 'b'.repeat(32);
+    const [error, state] = await call(plugin, 'vote.join', { code });
     expect(error).toBeNull();
     expect(votes(state)).toEqual({});
+    expect(sync.joins).toEqual([code]);
   });
 
   it('a restarted device starts at zero, not at its old votes', async () => {
@@ -187,8 +218,10 @@ describe('connectionText', () => {
     expect(connectionText(connected, waiting)).toBe(text);
   });
 
-  it('after a minute tells you to restart both apps', () => {
-    expect(connectionText(0, 60)).toContain('restart both apps');
+  it('after a minute says what to check', () => {
+    expect(connectionText(0, 60)).toBe(
+      'Still looking for the other device. Check that it is running and shows the same code as this page. A different code: paste that one here. The same code: restart both apps.',
+    );
   });
 });
 
