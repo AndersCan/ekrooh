@@ -166,6 +166,12 @@ describe('vote plugin', () => {
     expect(error?.code).toBe('app.vote/bad-code');
   });
 
+  it('returns bad-code when the code is not text', async () => {
+    const plugin = createVotePlugin(fakeSync({ badJoin: true }));
+    const [error] = await call(plugin, 'vote.join', { code: 42 });
+    expect(error?.code).toBe('app.vote/bad-code');
+  });
+
   it("refuses this page's own code, however it is typed, without joining", async () => {
     const sync = fakeSync();
     const plugin = createVotePlugin(sync);
