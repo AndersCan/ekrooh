@@ -102,11 +102,12 @@ To republish the same bare-kit version (a packaging fix), set the pin to
 
 ## 3. Tag and publish
 
-1. Commit the bump and changelog as `chore: release vX.Y.Z`.
-2. Check the tag is free: `git ls-remote --tags origin vX.Y.Z` and `git tag -l vX.Y.Z` must both print nothing.
+1. Commit the bump and changelog as `chore: release vX.Y.Z`, then merge it to `main` through a reviewed PR.
+   `release.yml` refuses any tag whose commit is not on `origin/main`, so do not tag before the merge.
+2. After the merge, check the tag is free: `git ls-remote --tags origin vX.Y.Z` and `git tag -l vX.Y.Z` must both print nothing.
    If either prints a line, `vX.Y.Z` was already tagged, even if it was never published (a local tag left by a failed push counts).
-   Do not move or force-push that tag. Pick the next free version, redo the bump and changelog (section 2, step 1), and check again.
-   Then `git tag vX.Y.Z && git push origin vX.Y.Z`
+   Do not move or force-push that tag. Pick the next free version, redo the bump and changelog (section 2, step 1), merge again, and check again.
+   Then `git fetch origin main && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`
 3. Create a GitHub release from the tag (title `vX.Y.Z`, body = changelog entry).
 4. Approve the `release` environment when the run asks (one approval covers
    both publish jobs).
