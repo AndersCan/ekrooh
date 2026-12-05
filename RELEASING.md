@@ -96,9 +96,8 @@ To republish the same bare-kit version (a packaging fix), set the pin to
 
 ## 2. Version and changelog
 
-1. Bump `version` in the root `package.json` and add the changelog entry for it in `CHANGELOG.md`.
-   `package.json` is the single source; Gradle reads it too.
-   Follow [Keep a Changelog](https://keepachangelog.com/), creating `CHANGELOG.md` on the first release.
+1. Bump `version` in the root `package.json`. It is the single source; Gradle reads it too.
+   Follow [Keep a Changelog](https://keepachangelog.com/) in `CHANGELOG.md`, creating it on the first release.
 2. Update `AGENTS.md` or `README.md` only if behavior or commands changed.
 
 ## 3. Tag and publish
