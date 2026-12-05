@@ -107,7 +107,9 @@ To republish the same bare-kit version (a packaging fix), set the pin to
 2. After the merge, check the tag is free: `git ls-remote --tags origin vX.Y.Z` and `git tag -l vX.Y.Z` must both print nothing.
    If either prints a line, `vX.Y.Z` was already tagged, even if it was never published (a local tag left by a failed push counts).
    Do not move or force-push that tag. Pick the next free version, redo the bump and changelog (section 2, step 1), merge again, and check again.
-   Then `git fetch origin main && git tag vX.Y.Z origin/main && git push origin vX.Y.Z`
+   Then tag the bump PR's merge commit, the one the review approved, not the current `origin/main` head (main can move on after the merge):
+   `git fetch origin main && git tag vX.Y.Z <merge-sha> && git push origin vX.Y.Z`.
+   Get `<merge-sha>` with `gh pr view <n> --json mergeCommit --jq .mergeCommit.oid`, and check that `git show <merge-sha>:package.json` and `git show <merge-sha>:CHANGELOG.md` hold the reviewed version and entry.
 3. Create a GitHub release from the tag (title `vX.Y.Z`, body = changelog entry).
 4. Approve the `release` environment when the run asks (one approval covers
    both publish jobs).
