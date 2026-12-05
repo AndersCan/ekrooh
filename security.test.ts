@@ -790,6 +790,17 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     ).toBe(true);
   });
 
+  it('the lockfile link target ("..") carries the same root pins as the root entry', () => {
+    const lock = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'),
+    );
+    const root = lock.packages[''];
+    const link = lock.packages['..'];
+    expect(link, 'lockfile has a ".." entry').toBeDefined();
+    expect(link.dependencies ?? {}).toEqual(root.dependencies ?? {});
+    expect(link.devDependencies ?? {}).toEqual(root.devDependencies ?? {});
+  });
+
   it('device CI builds keep diagnostics on; the release build never does', () => {
     const test = workflowFiles().find(
       (w) => w.file === '.github/workflows/test.yml',
