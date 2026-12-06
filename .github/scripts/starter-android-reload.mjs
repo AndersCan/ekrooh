@@ -119,6 +119,8 @@ const adbQuick = (...args) =>
   });
 let page = null;
 let attachError = '(no attempt finished)';
+// The page's console output, printed with a failure: what the page got back.
+const consoleLines = [];
 
 async function resetAttach(device) {
   await within(ATTEMPT_MS, device.close()).catch(() => {});
@@ -136,6 +138,15 @@ async function buttonShown(name) {
     .getByRole('button', { name, exact: true })
     .isVisible()
     .catch(() => false);
+}
+
+// The invite code comes from the backend: a shown code means the backend answered.
+async function inviteShown() {
+  const text = await page
+    .locator('code.invite')
+    .textContent({ timeout: 1000 })
+    .catch(() => '');
+  return /^[0-9a-f]{32}$/.test((text ?? '').trim());
 }
 
 async function run() {
@@ -166,13 +177,22 @@ async function run() {
     return Boolean(got.page);
   }, ATTACH);
   if (!attached) return false;
+  page.on('console', (message) => {
+    const kind = message.type();
+    const text = message.text();
+    consoleLines.push(`${kind}: ${text}`);
+  });
   passed();
 
-  begin('devpage', 'the page from http://10.0.2.2:5173/ showing Tea (0)');
+  begin(
+    'devpage',
+    'the page from http://10.0.2.2:5173/ showing Tea (0) and an invite code',
+  );
   const shown = await until(
     async () =>
       page.url().startsWith('http://10.0.2.2:5173/') &&
-      (await buttonShown('Tea (0)')),
+      (await buttonShown('Tea (0)')) &&
+      (await inviteShown()),
     DEVPAGE,
   );
   if (!shown) return false;
@@ -297,6 +317,10 @@ if (result) {
   } catch (error) {
     appLog += ` ${String(error.message).split('\n')[0]}`;
   }
+  let consoleText = '(none)';
+  for (const line of consoleLines.slice(-LOG_LINES)) {
+    consoleText = consoleText === '(none)' ? line : `${consoleText}\n${line}`;
+  }
   let fullLog = '';
   if (stage === 'attach') {
     try {
@@ -308,6 +332,7 @@ if (result) {
   console.error(
     `starter android reload: FAIL at ${stage} after ${seconds()} s: ${wanted}\n` +
       `page: ${pageText}\npage url: ${pageUrl}\n` +
+      `--- page console (last ${LOG_LINES} lines) ---\n${consoleText}\n` +
       (stage === 'attach' ? `last attach error: ${attachError}\n` : '') +
       `--- adb ---\n${adbState}\n` +
       `--- logcat (last ${LOG_LINES} lines) ---\n${logcat}\n` +
