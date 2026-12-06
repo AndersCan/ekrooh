@@ -238,7 +238,7 @@ console.log(
   `vote ready: http://localhost:${pagePort} (browser)${second ? '' : ` and http://10.0.2.2:${pagePort} (Android emulator debug app)`}`,
 );
 console.log(
-  'Saving worklet/ restarts the app backend on this computer and reloads browser pages (votes start from zero). A new native package needs npm run sync.',
+  'Saving worklet/ restarts the app backend on this computer and reloads browser pages (each device keeps its own votes). A new native package needs npm run sync.',
 );
 
 async function shutdown() {
