@@ -75,10 +75,15 @@ class MainActivity : AppCompatActivity() {
             // Debug build: use the page from "npm run dev" when it answers.
             Thread {
                 val up = devServerAnswers(BuildConfig.DEV_SERVER_URL)
+                // Fetched here, off the main thread, so the first start already runs it.
+                val bundle = if (up) fetchDevBundle(null) else null
+                if (up && bundle == null) {
+                    Log.w("BARE_KOTLIN", "Dev bundle not fetched; starting the packaged worklet, the first tick will restart it")
+                }
                 mainHandler.post {
                     if (!isDestroyed) {
                         if (up) {
-                            startDev()
+                            startDev(bundle)
                         } else {
                             Log.w("BARE_KOTLIN", "Dev server did not answer; loading the bundled page")
                             startBundled()
@@ -119,7 +124,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Debug only: backend in dev mode (no login, like "npm run dev" on the
      * computer), page loaded from the dev server. */
-    private fun startDev() {
+    private fun startDev(first: DevBundle?) {
         val url = BuildConfig.DEV_SERVER_URL
         devArgv = arrayOf(
             "webassets=${webappDir.absolutePath}",
@@ -128,11 +133,22 @@ class MainActivity : AppCompatActivity() {
             "mode=dev",
             "origin=$url",
         )
-        startWorklet(devArgv)
+        startWorklet(devArgv, first?.bytes)
         webViewClient.allowedOrigin = url
+        // The page is loaded once the backend port answers: a page that loads
+        // earlier cannot connect and is reloaded when the backend restarts.
+        Thread { loadDevPageWhenUp() }.start()
         // ?backend= marks a debug app page: it does not reload itself on a save.
-        webView.loadUrl("$url/?backend=$DEV_BACKEND_PORT")
-        watchDevBundle(null)
+        watchDevBundle(first?.etag)
+    }
+
+    /** Debug only: loads the dev page once the backend port answers. Runs off
+     * the main thread. */
+    private fun loadDevPageWhenUp() {
+        if (!waitPort(true, 10)) {
+            Log.e("BARE_KOTLIN", "The backend did not answer on $DEV_BACKEND_PORT within 10 s; loading the page anyway")
+        }
+        onMain { webView.loadUrl("${BuildConfig.DEV_SERVER_URL}/?backend=$DEV_BACKEND_PORT") }
     }
 
     private class DevBundle(val bytes: ByteArray, val etag: String)
@@ -200,18 +216,20 @@ class MainActivity : AppCompatActivity() {
             while (!isDestroyed) {
                 Thread.sleep(1000)
                 val next = fetchDevBundle(etag) ?: continue
-                etag = next.etag
                 onMain {
                     coordinator?.stop()
                     if (::ipc.isInitialized) ipc.close()
                     worklet.terminate()
                 }
-                waitPort(false, 3)
-                onMain { startWorklet(devArgv, next.bytes) }
-                if (!waitPort(true, 10)) {
-                    Log.e("BARE_KOTLIN", "The new worklet did not answer on $DEV_BACKEND_PORT")
+                if (!waitPort(false, 3)) {
+                    // The old backend still holds the port: keep the old ETag so
+                    // the next tick fetches and retries the restart.
+                    Log.e("BARE_KOTLIN", "The old worklet still holds $DEV_BACKEND_PORT; retrying on the next tick")
+                    continue
                 }
-                onMain { webView.loadUrl("${BuildConfig.DEV_SERVER_URL}/?backend=$DEV_BACKEND_PORT") }
+                etag = next.etag
+                onMain { startWorklet(devArgv, next.bytes) }
+                loadDevPageWhenUp()
             }
         }.start()
     }
