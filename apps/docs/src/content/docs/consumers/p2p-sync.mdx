@@ -74,17 +74,19 @@ Other devices' values are not saved: they arrive again when those devices
 connect. A file that cannot be read is ignored with one warning.
 
 Values of devices that disconnect are kept until `join()` or `close()`, so a
-phone whose screen goes off keeps its votes.
+phone whose screen goes off keeps its votes. The one exception: while more
+than 16 devices are tracked, the kept values of disconnected devices are
+dropped, earliest first, until 16 or fewer remain.
 
 ## Security
 
 Anyone with the invite code can join the room and add their own value; they
 cannot change another device's value. The code never reaches the network (the
-DHT topic is a hash of it). A room holds at most 16 devices. A device sees the values of the devices it
-is connected to, plus the kept values of devices that disconnected (see
-above). A connection counts, and is sent values, only after the other device
-shows the code, so a device that left a room is refused by the devices it
-left.
+DHT topic is a hash of it). A room holds at most 16 devices. A device sees the
+values of the devices it is connected to and the values kept after a
+disconnect (see Storage and restarts). A connection counts, and is sent
+values, only after the other device shows the code, so a device that left a
+room is refused by the devices it left.
 
 ## Logs
 
