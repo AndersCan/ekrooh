@@ -50,3 +50,42 @@ export async function attachTry({ android, pkg, attemptMs, resetAttach }) {
     };
   }
 }
+
+/**
+ * Resolves to the first device Playwright sees (undefined if none); rejects
+ * when devices() hangs.
+ * @typedef {{ android: any, attemptMs: number }} DeviceQuery
+ * @param {DeviceQuery} query
+ */
+export async function deviceOf(query) {
+  const [device] = await within(query.attemptMs, query.android.devices());
+  return device;
+}
+
+/**
+ * The close-and-reopen step: restart the app, attach again, then check the
+ * reopened page. Resolves to { ok: true } or { ok: false, reason }.
+ * @typedef {{
+ *   android: any,
+ *   attemptMs: number,
+ *   resetAttach: (device: unknown) => Promise<string>,
+ *   attach: () => Promise<boolean>,
+ *   restored: () => Promise<boolean>,
+ * }} ReopenOptions
+ * @param {ReopenOptions} options
+ */
+export async function reopenCheck(options) {
+  const found = await deviceOf(options).then(
+    (device) => ({ device }),
+    (error) => ({ error: String(error.message).split('\n')[0] }),
+  );
+  if (found.error) return { ok: false, reason: found.error };
+  if (!found.device) return { ok: false, reason: 'Playwright sees no device' };
+  const restartError = await options.resetAttach(found.device);
+  if (restartError) return { ok: false, reason: restartError };
+  if (!(await options.attach())) return { ok: false, reason: 'attach failed' };
+  if (!(await options.restored())) {
+    return { ok: false, reason: 'Tea [3] not on the reopened page' };
+  }
+  return { ok: true };
+}

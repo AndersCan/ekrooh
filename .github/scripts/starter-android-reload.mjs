@@ -15,7 +15,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import readline from 'node:readline';
 import path from 'node:path';
-import { attachTry, within } from './starter-android-attach.mjs';
+import { attachTry, reopenCheck, within } from './starter-android-attach.mjs';
 
 // Budgets in seconds. Every wait is on what the page shows, never a sleep.
 const DEV = 90;
@@ -27,7 +27,7 @@ const RELOAD = 20;
 const WORKLET = 30;
 const REOPEN = 90; // the app closed, started and attached again
 const REOPEN_PAGE = 30; // Tea [3] on the reopened page
-const OVERALL = 550; // the budgets above add up to 545 s
+const OVERALL = 610; // the budgets above add up to 605 s (both WORKLET waits)
 const KILL_GRACE_MS = 5000;
 const ATTEMPT_MS = 15000; // one attach try; a hung adb call must not eat the budget
 const REPORT_ADB_MS = 20000;
@@ -270,24 +270,23 @@ async function run() {
 
   // Try it: close and reopen the app; Tea [3] must come back with no vote.
   begin('reopen', 'Tea [3] after the app is closed and opened again');
-  const [device] = await within(ATTEMPT_MS, _android.devices());
-  if (!device) {
-    wanted = `${wanted} (Playwright sees no device)`;
+  const reopened = await reopenCheck({
+    android: _android,
+    attemptMs: ATTEMPT_MS,
+    resetAttach,
+    attach: () => attachPage(REOPEN),
+    restored: () =>
+      until(
+        async () =>
+          page.url().startsWith('http://10.0.2.2:5173/') &&
+          (await buttonShown('Tea [3]')),
+        REOPEN_PAGE,
+      ),
+  });
+  if (!reopened.ok) {
+    wanted = `${wanted} (${reopened.reason})`;
     return false;
   }
-  const restartError = await resetAttach(device);
-  if (restartError) {
-    wanted = `${wanted} (${restartError})`;
-    return false;
-  }
-  if (!(await attachPage(REOPEN))) return false;
-  const restored = await until(
-    async () =>
-      page.url().startsWith('http://10.0.2.2:5173/') &&
-      (await buttonShown('Tea [3]')),
-    REOPEN_PAGE,
-  );
-  if (!restored) return false;
   passed();
   return true;
 }
