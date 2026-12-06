@@ -84,6 +84,10 @@ Do it in one PR. `<version>` is the bare-kit tag, for example `v2.5.6`.
    contents are not the verified prebuild. Push the PR branch.
 4. Tag the PR head and host the zip:
    `gh release create bare-kit-<version> --target <pr-branch> --latest=false --title "Bare Kit <version>" --notes "BareKit.xcframework for Package.swift; bare-kit-runtime for Android" prebuilds/ios/BareKit.xcframework.zip`.
+   This tag stays on the PR head, not on `main`. Step 5 needs the iOS job to resolve
+   the zip before the squash merge, so the tag cannot wait for the merge commit. The
+   merge commit has the same lockfile and zip, and the workflow builds from the tag
+   (it checks no ancestry). Do not retag `main`.
    The tag runs `release-bare-kit-runtime.yml`, which checks that the tag matches the
    `maven` pin and publishes `bare-kit-runtime` to Maven Central (approve it in the
    `release` environment). It does not match `v*`, so `release.yml` does not run.
