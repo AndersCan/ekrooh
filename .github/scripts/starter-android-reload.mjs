@@ -210,12 +210,29 @@ async function run() {
     wanted = `${step} exactly once in worklet/vote-plugin.ts`;
     return false;
   }
+  const running = () =>
+    lines.filter((line) =>
+      line.includes('[vote] worklet running on this computer'),
+    ).length;
+  const seen = running();
+  /** Tea [1] is already on screen before the save, so wait for a reloaded page:
+   * it has lost this mark. */
+  await page.evaluate(() => {
+    window.beforeSave = true;
+  });
   fs.writeFileSync(
     plugin,
     pluginSource.replace(step, () => step.replace('+ 1', '+ 2')),
   );
-  // The restarted backend restores this device's vote: Tea [1] shows the new page and backend.
-  if (!(await until(() => buttonShown('Tea [1]'), WORKLET))) return false;
+  /** The restarted backend restores this device's own Tea (1) on a fresh page. */
+  const reloaded = await until(async () => {
+    if (running() <= seen) return false;
+    if (await page.evaluate(() => window.beforeSave).catch(() => true)) {
+      return false;
+    }
+    return buttonShown('Tea [1]');
+  }, WORKLET);
+  if (!reloaded) return false;
   // The app loads the page only after the new backend answers: one click counts.
   await page.getByRole('button', { name: 'Tea [1]', exact: true }).click();
   if (!(await until(() => buttonShown('Tea [3]'), WORKLET))) return false;
