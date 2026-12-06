@@ -4,9 +4,9 @@
  * `npm run dev` running, votes Tea, edits src/render.ts and waits for Tea [1]
  * (page from the dev server, reloaded on save, vote kept), then edits
  * worklet/vote-plugin.ts (+ 1 becomes + 2) and passes only when the emulator
- * shows Tea [1] after the backend restart and Tea [3] after one click.
- * CI runs it in the Starter / android reload job; by hand: boot an emulator, put
- * adb on PATH, `npm ci` at the repo root, `npm ci && npm run sync` and
+ * shows Tea [1] after the backend restart and Tea [3] after one click, then
+ * after the app is closed and reopened. CI runs it in the Starter / android
+ * reload job; by hand: boot an emulator, put adb on PATH, `npm ci` at the repo root, `npm ci && npm run sync` and
  * `cd android && ./gradlew assembleDebug` in a fresh starter copy, then
  * `node .github/scripts/starter-android-reload.mjs <starter dir>`.
  * It reads the starter's button names: renaming them means updating this file.
@@ -25,7 +25,9 @@ const DEVPAGE = 60;
 const VOTE = 15;
 const RELOAD = 20;
 const WORKLET = 30;
-const OVERALL = 460; // the budgets above add up to 455 s
+const REOPEN = 90; // the app closed, started and attached again
+const REOPEN_PAGE = 30; // Tea [3] on the reopened page
+const OVERALL = 550; // the budgets above add up to 545 s
 const KILL_GRACE_MS = 5000;
 const ATTEMPT_MS = 15000; // one attach try; a hung adb call must not eat the budget
 const REPORT_ADB_MS = 20000;
@@ -149,6 +151,29 @@ async function inviteShown() {
   return /^[0-9a-f]{32}$/.test((text ?? '').trim());
 }
 
+// Sets `page` to the debug WebView's page once an attach try gets one.
+async function attachPage(budget) {
+  const attached = await until(async () => {
+    const got = await attachTry({
+      android: _android,
+      pkg: PKG,
+      attemptMs: ATTEMPT_MS,
+      resetAttach,
+    });
+    if (got.error) attachError = got.error;
+    if (got.page) page = got.page;
+    return Boolean(got.page);
+  }, budget);
+  if (attached) {
+    page.on('console', (message) => {
+      const kind = message.type();
+      const text = message.text();
+      consoleLines.push(`${kind}: ${text}`);
+    });
+  }
+  return attached;
+}
+
 async function run() {
   begin('dev', '"npm run dev" to print "vote ready:"');
   const up = await until(() => server.ready || server.exited, DEV);
@@ -165,23 +190,7 @@ async function run() {
   passed();
 
   begin('attach', 'Playwright to read the debug WebView');
-  const attached = await until(async () => {
-    const got = await attachTry({
-      android: _android,
-      pkg: PKG,
-      attemptMs: ATTEMPT_MS,
-      resetAttach,
-    });
-    if (got.error) attachError = got.error;
-    if (got.page) page = got.page;
-    return Boolean(got.page);
-  }, ATTACH);
-  if (!attached) return false;
-  page.on('console', (message) => {
-    const kind = message.type();
-    const text = message.text();
-    consoleLines.push(`${kind}: ${text}`);
-  });
+  if (!(await attachPage(ATTACH))) return false;
   passed();
 
   begin(
@@ -258,6 +267,28 @@ async function run() {
   await page.getByRole('button', { name: 'Tea [1]', exact: true }).click();
   if (!(await until(() => buttonShown('Tea [3]'), WORKLET))) return false;
   passed();
+
+  // Try it: close and reopen the app; Tea [3] must come back with no vote.
+  begin('reopen', 'Tea [3] after the app is closed and opened again');
+  const [device] = await within(ATTEMPT_MS, _android.devices());
+  if (!device) {
+    wanted = `${wanted} (Playwright sees no device)`;
+    return false;
+  }
+  const restartError = await resetAttach(device);
+  if (restartError) {
+    wanted = `${wanted} (${restartError})`;
+    return false;
+  }
+  if (!(await attachPage(REOPEN))) return false;
+  const restored = await until(
+    async () =>
+      page.url().startsWith('http://10.0.2.2:5173/') &&
+      (await buttonShown('Tea [3]')),
+    REOPEN_PAGE,
+  );
+  if (!restored) return false;
+  passed();
   return true;
 }
 
@@ -322,7 +353,7 @@ if (result) {
     consoleText = consoleText === '(none)' ? line : `${consoleText}\n${line}`;
   }
   let fullLog = '';
-  if (stage === 'attach') {
+  if (stage === 'attach' || stage === 'reopen') {
     try {
       fullLog = `--- logcat unfiltered (last 200 lines) ---\n${adbQuick('logcat', '-d', '-t', '200')}\n`;
     } catch (error) {
@@ -333,7 +364,9 @@ if (result) {
     `starter android reload: FAIL at ${stage} after ${seconds()} s: ${wanted}\n` +
       `page: ${pageText}\npage url: ${pageUrl}\n` +
       `--- page console (last ${LOG_LINES} lines) ---\n${consoleText}\n` +
-      (stage === 'attach' ? `last attach error: ${attachError}\n` : '') +
+      (stage === 'attach' || stage === 'reopen'
+        ? `last attach error: ${attachError}\n`
+        : '') +
       `--- adb ---\n${adbState}\n` +
       `--- logcat (last ${LOG_LINES} lines) ---\n${logcat}\n` +
       `--- app log BARE_KOTLIN (last ${LOG_LINES} lines) ---\n${appLog}\n` +
