@@ -80,10 +80,11 @@ phone whose screen goes off keeps its votes.
 
 Anyone with the invite code can join the room and add their own value; they
 cannot change another device's value. The code never reaches the network (the
-DHT topic is a hash of it). A room holds at most 16 devices, and a device sees
-only the devices it is connected to. A connection counts, and is sent values,
-only after the other device shows the code, so a device that left a room is
-refused by the devices it left.
+DHT topic is a hash of it). A room holds at most 16 devices. A device sees the values of the devices it
+is connected to, plus the kept values of devices that disconnected (see
+above). A connection counts, and is sent values, only after the other device
+shows the code, so a device that left a room is refused by the devices it
+left.
 
 ## Logs
 
