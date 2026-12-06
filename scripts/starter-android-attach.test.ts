@@ -6,7 +6,7 @@ const modUrl = new URL(
   '../.github/scripts/starter-android-attach.mjs',
   import.meta.url,
 ).href;
-const { attachTry } = await import(modUrl);
+const { attachTry, reopenCheck } = await import(modUrl);
 
 const never = () => new Promise(() => {});
 
@@ -94,5 +94,84 @@ describe('attachTry', () => {
     });
     expect(hung.error).toMatch(/no answer/);
     expect(resets).toEqual([]);
+  });
+});
+
+describe('reopenCheck', () => {
+  const dev = { id: 'emulator-5554' };
+  function run(over: Record<string, unknown>) {
+    const calls: string[] = [];
+    const options = {
+      android: { devices: () => Promise.resolve([dev]) },
+      attemptMs: 30,
+      resetAttach: () => {
+        calls.push('reset');
+        return Promise.resolve('');
+      },
+      attach: () => {
+        calls.push('attach');
+        return Promise.resolve(true);
+      },
+      restored: () => {
+        calls.push('restored');
+        return Promise.resolve(true);
+      },
+      ...over,
+    };
+    return { calls, got: reopenCheck(options) };
+  }
+
+  it('passes when the reopened page shows Tea [3]', async () => {
+    const { calls, got } = run({});
+    expect(await got).toEqual({ ok: true });
+    expect(calls).toEqual(['reset', 'attach', 'restored']);
+  });
+
+  it('fails without a device and touches nothing', async () => {
+    const { calls, got } = run({
+      android: { devices: () => Promise.resolve([]) },
+    });
+    expect(await got).toEqual({
+      ok: false,
+      reason: 'Playwright sees no device',
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it('fails on a hung devices() and touches nothing', async () => {
+    const { calls, got } = run({ android: { devices: () => never() } });
+    expect((await got).ok).toBe(false);
+    expect((await got).reason).toMatch(/no answer/);
+    expect(calls).toEqual([]);
+  });
+
+  it('stops at a failed restart, without attaching', async () => {
+    const { calls, got } = run({
+      resetAttach: () => {
+        calls.push('reset');
+        return Promise.resolve('adb: device offline');
+      },
+    });
+    expect(await got).toEqual({ ok: false, reason: 'adb: device offline' });
+    expect(calls).toEqual(['reset']);
+  });
+
+  it('fails when the app does not attach again, without the page check', async () => {
+    const { calls, got } = run({
+      attach: () => {
+        calls.push('attach');
+        return Promise.resolve(false);
+      },
+    });
+    expect(await got).toEqual({ ok: false, reason: 'attach failed' });
+    expect(calls).toEqual(['reset', 'attach']);
+  });
+
+  it('fails when Tea [3] is not on the reopened page', async () => {
+    const { got } = run({ restored: () => Promise.resolve(false) });
+    expect(await got).toEqual({
+      ok: false,
+      reason: 'Tea [3] not on the reopened page',
+    });
   });
 });
