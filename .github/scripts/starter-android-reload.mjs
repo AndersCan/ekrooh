@@ -149,13 +149,6 @@ async function run() {
   passed();
 
   begin('install', 'the debug APK to install and start');
-  /** A rerun on the same emulator keeps the last run's votes: clear them so the
-   * page starts at Tea (0). A first run has no app data yet, so pm fails: ignore it. */
-  try {
-    adb('shell', 'pm', 'clear', PKG);
-  } catch {
-    /* not installed yet */
-  }
   adb('install', '-r', apk);
   adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
   passed();
@@ -234,6 +227,7 @@ async function run() {
   /** The restarted backend restores this device's own Tea (1) on a fresh page. */
   const reloaded = await until(async () => {
     if (running() <= seen) return false;
+    // A reload in progress destroys the page context: the evaluate throws, so poll again.
     if (await page.evaluate(() => window.beforeSave).catch(() => true)) {
       return false;
     }

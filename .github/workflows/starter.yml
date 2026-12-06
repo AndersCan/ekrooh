@@ -552,7 +552,7 @@ jobs:
           cd ios
           # The phone-votes step left a vote on this Simulator; votes now survive
           # a restart, so start from a fresh install (xcodebuild reinstalls it).
-          xcrun simctl uninstall "$SIM_UDID" com.example.vote || true
+          xcrun simctl uninstall "$SIM_UDID" com.example.vote
           TEST_RUNNER_VOTE_RENDER_TS="$STARTER_DIR/src/render.ts" \
             xcodebuild test-without-building -project VoteReload.xcodeproj -scheme VoteReload \
             -destination "id=$SIM_UDID" || { tail -60 "$RUNNER_TEMP/dev.log"; exit 1; }
