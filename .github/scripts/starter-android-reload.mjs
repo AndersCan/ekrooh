@@ -149,6 +149,13 @@ async function run() {
   passed();
 
   begin('install', 'the debug APK to install and start');
+  /** A rerun on the same emulator keeps the last run's votes: clear them so the
+   * page starts at Tea (0). A first run has no app data yet, so pm fails: ignore it. */
+  try {
+    adb('shell', 'pm', 'clear', PKG);
+  } catch {
+    /* not installed yet */
+  }
   adb('install', '-r', apk);
   adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
   passed();
