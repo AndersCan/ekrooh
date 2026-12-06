@@ -29,10 +29,10 @@ export function parseCounts(raw: unknown): Counts | undefined {
 }
 
 export function createVotePlugin(sync: Sync<Counts>) {
-  const mine = new Map<string, number>();
-  // A restarted device keeps its identity but not its counts. Publish empty
-  // counts now so other devices drop the old value instead of keeping it.
-  sync.publish({});
+  /** This device's counts as saved before a restart: the sync engine restores
+   * its own value first, so a restarted device picks up where it left off. */
+  const self = sync.values().find((v) => v.self);
+  let mine = new Map<string, number>(Object.entries(self?.value ?? {}));
   const state = (): VoteState => {
     const votes = new Map<string, number>();
     for (const v of sync.values()) {
@@ -59,9 +59,13 @@ export function createVotePlugin(sync: Sync<Counts>) {
             'Option ids use a-z, 0-9 and - (1 to 32 characters).',
           );
         }
-        mine.set(args.id, (mine.get(args.id) ?? 0) + 1);
-        const [error] = sync.publish(Object.fromEntries(mine));
+        /** Count the vote only once it is saved: a refused vote stays out of
+         * the next save. */
+        const next = new Map(mine);
+        next.set(args.id, (mine.get(args.id) ?? 0) + 1);
+        const [error] = sync.publish(Object.fromEntries(next));
         if (error) return err('app.vote/sync-failed', error.message);
+        mine = next;
         return ok(state());
       },
       join(args) {

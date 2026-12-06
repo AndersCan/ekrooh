@@ -23,7 +23,7 @@ Votes are shared over p2p (`@ekrooh/bare/sync`). Each device counts its own vote
 
 On one computer, run `npm run dev:second` in a second terminal and open http://localhost:5174 as the second device.
 
-Votes start from zero when the app restarts or you save `worklet/`. If after a minute the status says "Still looking for the other device", check that it is running and shows the same code as this page. A different code: paste that one. The same code: restart both apps. A device that crashed can still show as connected until it comes back.
+Each device keeps its own votes when the app restarts or you save `worklet/`. Other devices' votes show again once they reconnect. If after a minute the status says "Still looking for the other device", check that it is running and shows the same code as this page. A different code: paste that one. The same code: restart both apps. A device that crashed can still show as connected until it comes back.
 
 ## Change the page
 

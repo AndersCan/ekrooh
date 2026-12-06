@@ -4,7 +4,7 @@
  * `npm run dev` running, votes Tea, edits src/render.ts and waits for Tea [1]
  * (page from the dev server, reloaded on save, vote kept), then edits
  * worklet/vote-plugin.ts (+ 1 becomes + 2) and passes only when the emulator
- * shows Tea [0] after the backend restart and Tea [2] after one click.
+ * shows Tea [1] after the backend restart and Tea [3] after one click.
  * CI runs it in the Starter / android reload job; by hand: boot an emulator, put
  * adb on PATH, `npm ci` at the repo root, `npm ci && npm run sync` and
  * `cd android && ./gradlew assembleDebug` in a fresh starter copy, then
@@ -119,6 +119,8 @@ const adbQuick = (...args) =>
   });
 let page = null;
 let attachError = '(no attempt finished)';
+// The page's console output, printed with a failure: what the page got back.
+const consoleLines = [];
 
 async function resetAttach(device) {
   await within(ATTEMPT_MS, device.close()).catch(() => {});
@@ -136,6 +138,15 @@ async function buttonShown(name) {
     .getByRole('button', { name, exact: true })
     .isVisible()
     .catch(() => false);
+}
+
+// The invite code comes from the backend: a shown code means the backend answered.
+async function inviteShown() {
+  const text = await page
+    .locator('code.invite')
+    .textContent({ timeout: 1000 })
+    .catch(() => '');
+  return /^[0-9a-f]{32}$/.test((text ?? '').trim());
 }
 
 async function run() {
@@ -166,13 +177,22 @@ async function run() {
     return Boolean(got.page);
   }, ATTACH);
   if (!attached) return false;
+  page.on('console', (message) => {
+    const kind = message.type();
+    const text = message.text();
+    consoleLines.push(`${kind}: ${text}`);
+  });
   passed();
 
-  begin('devpage', 'the page from http://10.0.2.2:5173/ showing Tea (0)');
+  begin(
+    'devpage',
+    'the page from http://10.0.2.2:5173/ showing Tea (0) and an invite code',
+  );
   const shown = await until(
     async () =>
       page.url().startsWith('http://10.0.2.2:5173/') &&
-      (await buttonShown('Tea (0)')),
+      (await buttonShown('Tea (0)')) &&
+      (await inviteShown()),
     DEVPAGE,
   );
   if (!shown) return false;
@@ -201,7 +221,7 @@ async function run() {
 
   begin(
     'worklet',
-    'Tea [0], then Tea [2] after one click, once worklet/ is saved',
+    'Tea [1], then Tea [3] after one click, once worklet/ is saved',
   );
   const plugin = path.join(dir, 'worklet/vote-plugin.ts');
   const step = '(mine.get(args.id) ?? 0) + 1';
@@ -210,15 +230,33 @@ async function run() {
     wanted = `${step} exactly once in worklet/vote-plugin.ts`;
     return false;
   }
+  const running = () =>
+    lines.filter((line) =>
+      line.includes('[vote] worklet running on this computer'),
+    ).length;
+  const seen = running();
+  /** Tea [1] is already on screen before the save, so wait for a reloaded page:
+   * it has lost this mark. */
+  await page.evaluate(() => {
+    window.beforeSave = true;
+  });
   fs.writeFileSync(
     plugin,
     pluginSource.replace(step, () => step.replace('+ 1', '+ 2')),
   );
-  // The restarted backend has no votes: Tea [0] shows the new page and backend.
-  if (!(await until(() => buttonShown('Tea [0]'), WORKLET))) return false;
+  /** The restarted backend restores this device's own Tea (1) on a fresh page. */
+  const reloaded = await until(async () => {
+    if (running() <= seen) return false;
+    // A reload in progress destroys the page context: the evaluate throws, so poll again.
+    if (await page.evaluate(() => window.beforeSave).catch(() => true)) {
+      return false;
+    }
+    return buttonShown('Tea [1]');
+  }, WORKLET);
+  if (!reloaded) return false;
   // The app loads the page only after the new backend answers: one click counts.
-  await page.getByRole('button', { name: 'Tea [0]', exact: true }).click();
-  if (!(await until(() => buttonShown('Tea [2]'), WORKLET))) return false;
+  await page.getByRole('button', { name: 'Tea [1]', exact: true }).click();
+  if (!(await until(() => buttonShown('Tea [3]'), WORKLET))) return false;
   passed();
   return true;
 }
@@ -279,6 +317,10 @@ if (result) {
   } catch (error) {
     appLog += ` ${String(error.message).split('\n')[0]}`;
   }
+  let consoleText = '(none)';
+  for (const line of consoleLines.slice(-LOG_LINES)) {
+    consoleText = consoleText === '(none)' ? line : `${consoleText}\n${line}`;
+  }
   let fullLog = '';
   if (stage === 'attach') {
     try {
@@ -290,6 +332,7 @@ if (result) {
   console.error(
     `starter android reload: FAIL at ${stage} after ${seconds()} s: ${wanted}\n` +
       `page: ${pageText}\npage url: ${pageUrl}\n` +
+      `--- page console (last ${LOG_LINES} lines) ---\n${consoleText}\n` +
       (stage === 'attach' ? `last attach error: ${attachError}\n` : '') +
       `--- adb ---\n${adbState}\n` +
       `--- logcat (last ${LOG_LINES} lines) ---\n${logcat}\n` +
