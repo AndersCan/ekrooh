@@ -22,7 +22,7 @@ export function within(ms, promise) {
 export async function attachTry({ android, pkg, attemptMs, resetAttach }) {
   let device;
   try {
-    [device] = await within(attemptMs, android.devices());
+    device = await deviceOf({ android, attemptMs });
   } catch (error) {
     return { error: String(error.message).split('\n')[0] };
   }
