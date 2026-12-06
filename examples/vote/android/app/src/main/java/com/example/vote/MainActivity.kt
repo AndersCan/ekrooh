@@ -74,12 +74,9 @@ class MainActivity : AppCompatActivity() {
         } else {
             // Debug build: use the page from "npm run dev" when it answers.
             Thread {
-                val t0 = System.currentTimeMillis()
                 val up = devServerAnswers(BuildConfig.DEV_SERVER_URL)
-                Log.i("BARE_KOTLIN", "DIAG answers=$up at ${System.currentTimeMillis() - t0} ms")
                 // Fetched here, off the main thread, so the first start already runs it.
                 val bundle = if (up) fetchDevBundle(null) else null
-                Log.i("BARE_KOTLIN", "DIAG bundle=${bundle?.bytes?.size} at ${System.currentTimeMillis() - t0} ms")
                 if (up && bundle == null) {
                     Log.w("BARE_KOTLIN", "Dev bundle not fetched; starting the packaged worklet, the first tick will restart it")
                 }
@@ -148,13 +145,10 @@ class MainActivity : AppCompatActivity() {
     /** Debug only: loads the dev page once the backend port answers. Runs off
      * the main thread. */
     private fun loadDevPageWhenUp() {
-        val t1 = System.currentTimeMillis()
         if (!waitPort(true, 10)) {
             Log.e("BARE_KOTLIN", "The backend did not answer on $DEV_BACKEND_PORT within 10 s; loading the page anyway")
         }
-        Log.i("BARE_KOTLIN", "DIAG port wait ${System.currentTimeMillis() - t1} ms")
         onMain { webView.loadUrl("${BuildConfig.DEV_SERVER_URL}/?backend=$DEV_BACKEND_PORT") }
-        Log.i("BARE_KOTLIN", "DIAG page load requested at ${System.currentTimeMillis() - t1} ms")
     }
 
     private class DevBundle(val bytes: ByteArray, val etag: String)
