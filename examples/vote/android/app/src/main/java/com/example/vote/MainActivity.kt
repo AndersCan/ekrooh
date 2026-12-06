@@ -135,8 +135,10 @@ class MainActivity : AppCompatActivity() {
         )
         startWorklet(devArgv, first?.bytes)
         webViewClient.allowedOrigin = url
-        // The page is loaded once the backend port answers: a page that loads
-        // earlier cannot connect and is reloaded when the backend restarts.
+        // A real page right away: a WebView left on about:blank makes the
+        // reload check's attach wait for a page that is not coming yet.
+        webView.loadUrl("$url/?backend=$DEV_BACKEND_PORT")
+        // Loaded again once the backend port answers: the first load may not connect.
         Thread { loadDevPageWhenUp() }.start()
         // ?backend= marks a debug app page: it does not reload itself on a save.
         watchDevBundle(first?.etag)

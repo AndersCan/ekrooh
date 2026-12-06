@@ -36,11 +36,17 @@ test('the first dev start gets its bundle before the backend starts', () => {
   assert.match(body('startDev'), /watchDevBundle\(first\?\.etag\)/);
 });
 
-test('the dev page loads only after the backend port answers', () => {
+test('the dev page is loaded again once the backend port answers', () => {
   const load = body('loadDevPageWhenUp');
   assert.ok(load.indexOf('waitPort(true') < load.search(devPageLoads));
+  // The start loads a real page at once (attach needs one); the helper reloads it.
+  const start = body('startDev');
+  assert.match(start, devPageLoads);
+  assert.ok(start.search(devPageLoads) < start.indexOf('loadDevPageWhenUp'));
   // No other place loads the dev page directly.
-  const withoutHelper = source.replace(body('loadDevPageWhenUp'), '');
+  const withoutHelper = source
+    .replace(body('loadDevPageWhenUp'), '')
+    .replace(body('startDev'), '');
   assert.doesNotMatch(withoutHelper, devPageLoads);
 });
 
