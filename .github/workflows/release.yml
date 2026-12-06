@@ -150,7 +150,23 @@ jobs:
         run: |
           tgz="$RUNNER_TEMP/npm/ekrooh-bare-$VERSION.tgz"
           local_integrity="sha512-$(openssl dgst -sha512 -binary "$tgz" | base64 -w0)"
-          if npm view "@ekrooh/bare@$VERSION" version >/dev/null 2>&1; then
+          # Only a 404 means "not published". Any other failure (network,
+          # 5xx, auth) leaves the registry state unknown, so it fails closed.
+          err="$RUNNER_TEMP/npm-view.err"
+          if registry_version=$(npm view "@ekrooh/bare@$VERSION" version 2>"$err"); then
+            if [ -n "$registry_version" ]; then
+              state=published
+            else
+              state=missing
+            fi
+          elif grep -q 'E404' "$err"; then
+            state=missing
+          else
+            cat "$err" >&2
+            echo "::error::npm view @ekrooh/bare@$VERSION failed with something other than 404; cannot tell whether the registry holds this version."
+            exit 1
+          fi
+          if [ "$state" = published ]; then
             registry_integrity=$(npm view "@ekrooh/bare@$VERSION" dist.integrity)
             if [ "$registry_integrity" != "$local_integrity" ]; then
               echo "::error::@ekrooh/bare@$VERSION is already on npm with different contents ($registry_integrity) than this commit packs ($local_integrity). Bump the version instead of moving the tag."

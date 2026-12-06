@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -49,6 +50,7 @@ function offendingLines(files: string[], pattern: RegExp): string[] {
 // quoting and comments cannot hide a step from a check.
 
 type Step = {
+  name?: string;
   uses?: string;
   run?: string;
   with?: Record<string, unknown>;
@@ -678,6 +680,83 @@ describe('CI and release invariants (docs/security.md §6)', () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  it('release: the registry check runs its script and fails closed', () => {
+    const { wf } = workflowFiles().find(
+      (w) => w.file === '.github/workflows/release.yml',
+    )!;
+    const step = (wf.jobs?.build.steps ?? []).find(
+      (s) => s.name === 'The npm version on the registry is this tarball',
+    );
+    expect(step?.run, 'registry check step').toBeTruthy();
+    const version = '9.9.9';
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'npm-integrity-'));
+    try {
+      const bin = path.join(tmp, 'bin');
+      const runner = path.join(tmp, 'runner');
+      fs.mkdirSync(bin);
+      fs.mkdirSync(path.join(runner, 'npm'), { recursive: true });
+      fs.writeFileSync(
+        path.join(runner, 'npm', `ekrooh-bare-${version}.tgz`),
+        'packed bytes',
+      );
+      const local =
+        'sha512-' +
+        crypto.createHash('sha512').update('packed bytes').digest('base64');
+      // Stub npm: STUB_VIEW picks what `npm view ... version` does.
+      fs.writeFileSync(
+        path.join(bin, 'npm'),
+        `#!/bin/sh
+case "$*" in
+  *dist.integrity*) printf '%s\n' "$STUB_INTEGRITY" ;;
+  *" version"*)
+    case "$STUB_VIEW" in
+      published) printf '%s\n' "$VERSION" ;;
+      empty) ;;
+      missing) echo 'npm error code E404' >&2; exit 1 ;;
+      outage) echo 'npm error code ECONNRESET' >&2; exit 1 ;;
+    esac ;;
+  *) exit 2 ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      const run = (view: string, registryIntegrity: string) =>
+        spawnSync('bash', ['-e', '-c', step!.run!], {
+          encoding: 'utf8',
+          env: {
+            PATH: `${bin}:${process.env.PATH}`,
+            RUNNER_TEMP: runner,
+            VERSION: version,
+            STUB_VIEW: view,
+            STUB_INTEGRITY: registryIntegrity,
+          },
+        });
+
+      const missing = run('missing', '');
+      expect(missing.status, missing.stderr).toBe(0);
+      expect(missing.stdout).toContain('not published yet');
+
+      const empty = run('empty', '');
+      expect(empty.status, empty.stderr).toBe(0);
+      expect(empty.stdout).toContain('not published yet');
+
+      const same = run('published', local);
+      expect(same.status, same.stderr).toBe(0);
+      expect(same.stdout).toContain('identical contents');
+
+      const moved = run('published', 'sha512-other');
+      expect(moved.status).toBe(1);
+      expect(moved.stdout).toContain('Bump the version');
+
+      const down = run('outage', '');
+      expect(down.status).toBe(1);
+      expect(down.stdout).toContain('something other than 404');
+      expect(down.stdout).not.toContain('not published yet');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it('Maven release jobs that hold secrets run no build tool: Gradle stages, publish-maven.sh signs', () => {
