@@ -620,6 +620,8 @@ describe('CI and release invariants (docs/security.md §6)', () => {
       /npm run check/,
       /npm run test:unit/,
       /npm pack/,
+      // A moved tag cannot reuse a version whose registry tarball differs.
+      /npm view "@ekrooh\/bare@\$VERSION" dist\.integrity/,
     ]) {
       expect(buildRun, String(gate)).toMatch(gate);
     }
