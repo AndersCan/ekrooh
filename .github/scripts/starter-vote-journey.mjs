@@ -3,8 +3,9 @@
  * Two devices vote: starts two copies of the vote starter, joins the second to
  * the first by invite code, votes once on each (with the second's backend paused while the first votes) and passes only when both show
  * Tea (1), Coffee (1), Water (0). It then saves worklet/vote-plugin.ts (a vote
- * counts 2) and passes only when both pages reload, reconnect and show Tea (2)
- * after one click. CI runs it in the Starter / web job; by hand:
+ * counts 2) and passes only when both pages reload, reconnect and show Tea (1),
+ * Coffee (1), then Tea (3) after one click. CI runs it in the Starter / web job;
+ * by hand:
  * `node .github/scripts/starter-vote-journey.mjs <fresh starter copy>` after
  * `npm ci` at the repo root and in the copy. It reads the starter's visible
  * text (button names, status line, Join box label): renaming those means
@@ -349,7 +350,7 @@ async function run() {
 
   begin(
     'worklet',
-    'both pages to reload at Tea (0) and Coffee (0), reconnect, and show Tea (2) after one click',
+    'both pages to reload at Tea (1) and Coffee (1), reconnect, and show Tea (3) after one click',
   );
   const file = path.join(dir, 'worklet', 'vote-plugin.ts');
   const before = '(mine.get(args.id) ?? 0) + 1';
@@ -381,7 +382,7 @@ async function run() {
       if (await page.evaluate(() => window.beforeSave).catch(() => true)) {
         return false;
       }
-      for (const name of ['Tea (0)', 'Coffee (0)']) {
+      for (const name of ['Tea (1)', 'Coffee (1)']) {
         if (!(await buttonShown(page, name))) return false;
       }
       if (!(await status(page)).includes('1 other device connected')) {
@@ -391,11 +392,11 @@ async function run() {
     return true;
   }, WORKLET);
   if (!reloaded) return false;
-  await pages.a.getByRole('button', { name: 'Tea (0)', exact: true }).click();
+  await pages.a.getByRole('button', { name: 'Tea (1)', exact: true }).click();
   const counted = await until(
     async () =>
-      (await buttonShown(pages.a, 'Tea (2)')) &&
-      (await buttonShown(pages.b, 'Tea (2)')),
+      (await buttonShown(pages.a, 'Tea (3)')) &&
+      (await buttonShown(pages.b, 'Tea (3)')),
     WORKLET,
   );
   if (!counted) return false;

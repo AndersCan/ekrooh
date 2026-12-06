@@ -4,7 +4,7 @@
  * `npm run dev` running, votes Tea, edits src/render.ts and waits for Tea [1]
  * (page from the dev server, reloaded on save, vote kept), then edits
  * worklet/vote-plugin.ts (+ 1 becomes + 2) and passes only when the emulator
- * shows Tea [0] after the backend restart and Tea [2] after one click.
+ * shows Tea [1] after the backend restart and Tea [3] after one click.
  * CI runs it in the Starter / android reload job; by hand: boot an emulator, put
  * adb on PATH, `npm ci` at the repo root, `npm ci && npm run sync` and
  * `cd android && ./gradlew assembleDebug` in a fresh starter copy, then
@@ -201,7 +201,7 @@ async function run() {
 
   begin(
     'worklet',
-    'Tea [0], then Tea [2] after one click, once worklet/ is saved',
+    'Tea [1], then Tea [3] after one click, once worklet/ is saved',
   );
   const plugin = path.join(dir, 'worklet/vote-plugin.ts');
   const step = '(mine.get(args.id) ?? 0) + 1';
@@ -214,11 +214,11 @@ async function run() {
     plugin,
     pluginSource.replace(step, () => step.replace('+ 1', '+ 2')),
   );
-  // The restarted backend has no votes: Tea [0] shows the new page and backend.
-  if (!(await until(() => buttonShown('Tea [0]'), WORKLET))) return false;
+  // The restarted backend restores this device's vote: Tea [1] shows the new page and backend.
+  if (!(await until(() => buttonShown('Tea [1]'), WORKLET))) return false;
   // The app loads the page only after the new backend answers: one click counts.
-  await page.getByRole('button', { name: 'Tea [0]', exact: true }).click();
-  if (!(await until(() => buttonShown('Tea [2]'), WORKLET))) return false;
+  await page.getByRole('button', { name: 'Tea [1]', exact: true }).click();
+  if (!(await until(() => buttonShown('Tea [3]'), WORKLET))) return false;
   passed();
   return true;
 }

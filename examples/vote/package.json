@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ekrooh/bare": "0.7.0"
+    "@ekrooh/bare": "0.8.0"
   },
   "devDependencies": {
     "bare-link": "^3.3.0",

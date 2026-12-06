@@ -88,10 +88,33 @@ describe('parseCounts', () => {
 });
 
 describe('vote plugin', () => {
-  it('publishes empty counts at start so a restart resets the old value', () => {
+  it('publishes nothing at start', () => {
     const sync = fakeSync();
     createVotePlugin(sync);
-    expect(sync.published).toEqual([{}]);
+    expect(sync.published).toEqual([]);
+  });
+
+  it("starts from this device's saved counts", async () => {
+    const sync = fakeSync();
+    sync.peers.push({ peer: 'me', self: true, value: { tea: 2 } });
+    const plugin = createVotePlugin(sync);
+    const [, list] = await call(plugin, 'vote.list', {});
+    expect(votes(list)).toEqual({ tea: 2 });
+    const [, state] = await call(plugin, 'vote.cast', { id: 'coffee' });
+    expect(votes(state)).toEqual({ tea: 2, coffee: 1 });
+    expect(sync.published.at(-1)).toEqual({ tea: 2, coffee: 1 });
+  });
+
+  it('a failed save does not count the vote', async () => {
+    const options = { publishError: true };
+    const sync = fakeSync(options);
+    const plugin = createVotePlugin(sync);
+    const [error] = await call(plugin, 'vote.cast', { id: 'tea' });
+    expect(error?.code).toBe('app.vote/sync-failed');
+    options.publishError = false;
+    const [, state] = await call(plugin, 'vote.cast', { id: 'tea' });
+    expect(votes(state)).toEqual({ tea: 1 });
+    expect(sync.published.at(-1)).toEqual({ tea: 1 });
   });
 
   it('counts own votes and sums them with other devices', async () => {
@@ -151,7 +174,7 @@ describe('vote plugin', () => {
     expect(error?.message).toBe(
       'Option ids use a-z, 0-9 and - (1 to 32 characters).',
     );
-    expect(sync.published).toEqual([{}]);
+    expect(sync.published).toEqual([]);
   });
 
   it('returns sync-failed when publishing fails', async () => {
@@ -195,15 +218,6 @@ describe('vote plugin', () => {
     expect(error).toBeNull();
     expect(votes(state)).toEqual({});
     expect(sync.joins).toEqual([code]);
-  });
-
-  it('a restarted device starts at zero, not at its old votes', async () => {
-    const sync = fakeSync();
-    const first = createVotePlugin(sync);
-    await call(first, 'vote.cast', { id: 'water' });
-    const second = createVotePlugin(sync);
-    const [, state] = await call(second, 'vote.list', {});
-    expect(votes(state)).toEqual({});
   });
 });
 
