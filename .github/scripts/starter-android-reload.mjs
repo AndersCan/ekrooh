@@ -30,6 +30,8 @@ const REOPEN_PAGE = 30; // Tea [3] on the reopened page
 const OVERALL = 610; // the budgets above add up to 605 s (both WORKLET waits)
 const KILL_GRACE_MS = 5000;
 const ATTEMPT_MS = 15000; // one attach try; a hung adb call must not eat the budget
+/** webView().page() wait before the app is restarted. At 15 s, a cold start on the CI emulator was restarted before its WebView answered (run 48066040276, reopen stage). */
+const PAGE_MS = 30000;
 const REPORT_ADB_MS = 20000;
 const LOG_LINES = 60;
 const PKG = 'com.example.vote';
@@ -158,6 +160,7 @@ async function attachPage(budget) {
       android: _android,
       pkg: PKG,
       attemptMs: ATTEMPT_MS,
+      pageMs: PAGE_MS,
       resetAttach,
     });
     if (got.error) attachError = got.error;

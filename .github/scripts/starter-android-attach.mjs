@@ -19,7 +19,9 @@ export function within(ms, promise) {
  * A webView() that times out is the normal "socket not listed yet" state right
  * after `am start`: it retries on the same device and never restarts the app.
  */
-export async function attachTry({ android, pkg, attemptMs, resetAttach }) {
+export async function attachTry(options) {
+  const { android, pkg, attemptMs, resetAttach } = options;
+  const pageMs = options.pageMs ?? attemptMs;
   let device;
   try {
     device = await deviceOf({ android, attemptMs });
@@ -37,7 +39,7 @@ export async function attachTry({ android, pkg, attemptMs, resetAttach }) {
     return { error: String(error.message).split('\n')[0] };
   }
   try {
-    return { page: await within(attemptMs, webView.page()) };
+    return { page: await within(pageMs, webView.page()) };
   } catch (error) {
     // A new app process opens a new devtools socket and so a new webview
     // object; closing the device makes the next devices() build a fresh one.
