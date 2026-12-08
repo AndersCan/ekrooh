@@ -8,7 +8,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 
-const workflow = fs.readFileSync(new URL('../workflows/starter.yml', import.meta.url), 'utf8');
+const workflow = fs.readFileSync(
+  new URL('../workflows/starter.yml', import.meta.url),
+  'utf8',
+);
 
 /**
  * The `run:` script of the `diff` step. Its lines are indented 10 spaces in the YAML.
@@ -32,8 +35,13 @@ function gateScript() {
  * @returns {string}
  */
 function triggerSection(event) {
-  const onBlock = workflow.slice(workflow.indexOf('\non:') + 1, workflow.indexOf('\njobs:'));
-  const section = onBlock.split(/\n(?=  \S)/).find((part) => part.startsWith(`  ${event}:`));
+  const onBlock = workflow.slice(
+    workflow.indexOf('\non:') + 1,
+    workflow.indexOf('\njobs:'),
+  );
+  const section = onBlock
+    .split(/\n(?=  \S)/)
+    .find((part) => part.startsWith(`  ${event}:`));
   assert.ok(section, `missing the ${event} trigger`);
   return section;
 }
@@ -106,13 +114,18 @@ function runGate(event, options) {
     env: { ...gitEnv, GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: output },
     stdio: 'pipe',
   });
-  const match = fs.readFileSync(output, 'utf8').match(/^starter=(true|false)$/m);
+  const match = fs
+    .readFileSync(output, 'utf8')
+    .match(/^starter=(true|false)$/m);
   assert.ok(match, 'the gate wrote no starter output');
   return match[1];
 }
 
 test('a pull request that changes e2e/package.json runs the starter jobs', () => {
-  assert.equal(runGate('pull_request', { changed: ['e2e/package.json'] }), 'true');
+  assert.equal(
+    runGate('pull_request', { changed: ['e2e/package.json'] }),
+    'true',
+  );
 });
 
 test('a pull request that changes the root package.json runs the starter jobs', () => {
@@ -120,7 +133,10 @@ test('a pull request that changes the root package.json runs the starter jobs', 
 });
 
 test('a pull request that changes the root package-lock.json runs the starter jobs', () => {
-  assert.equal(runGate('pull_request', { changed: ['package-lock.json'] }), 'true');
+  assert.equal(
+    runGate('pull_request', { changed: ['package-lock.json'] }),
+    'true',
+  );
 });
 
 test('a pull request that changes only an unrelated file skips the starter jobs', () => {
