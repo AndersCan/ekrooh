@@ -342,17 +342,6 @@ function logCommandTimes(folder, serial, act) {
   return sum;
 }
 
-// A timeout on the wait for the other devices is not a failed join: a second Join would only wait again.
-function joinFailed(lines) {
-  return !lines.some((l) => /Phone sees the other devices.*FAILED/.test(l));
-}
-
-// One try, and a second only when the first failed before the wait for the other devices.
-async function joinWithRetry(attempt) {
-  const first = await attempt();
-  return first.ok || (joinFailed(first.lines) && (await attempt()).ok);
-}
-
 let maestroRuns = 0;
 // Ms the Maestro runs spent outside their commands (driver start-up): the robot's wait, not the developer's.
 let harnessMs = 0;
@@ -765,7 +754,6 @@ async function walk() {
       ? '2 other devices connected'
       : '1 other device connected';
   for (const [index, serial] of joiners.entries()) {
-    // A cold phone sometimes fails its first Maestro launch; the join gets one retry.
     if (!ios) {
       adb(serial, 'reconnect', 'offline');
       adb(serial, 'wait-for-device');
@@ -773,9 +761,9 @@ async function walk() {
     // The last phone to join also waits to see the others: one Maestro start, not two.
     const act = index === joiners.length - 1 ? 'joinwait' : 'join';
     const env = { INVITE: invite, EXPECT: expect };
-    const joined = await joinWithRetry(() =>
-      ios ? maestroIos(serial, act, env) : maestro(serial, act, env),
-    );
+    const { ok: joined } = await (ios
+      ? maestroIos(serial, act, env)
+      : maestro(serial, act, env));
     lap(`${serial} ${act === 'joinwait' ? `shows "${expect}"` : 'joined'}`);
     if (!joined) {
       current.wanted = `${serial} to join and show "${expect}"`;
