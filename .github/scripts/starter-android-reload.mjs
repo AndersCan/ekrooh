@@ -382,20 +382,19 @@ if (result) {
     fullLog +
     `--- node scripts/dev.mjs (last ${LOG_LINES} lines) ---\n${lines.slice(-LOG_LINES).join('\n')}`;
   console.error(report);
-  if (reportDir) {
-    fs.mkdirSync(reportDir, { recursive: true });
-    saveArtifacts({
-      report,
-      readLogcat: () => adbQuick('logcat', '-d'),
-      readScreen: () =>
-        execFileSync('adb', ['exec-out', 'screencap', '-p'], {
-          timeout: REPORT_ADB_MS,
-          maxBuffer: 64 * 1024 * 1024,
-        }),
-      write: (name, content) =>
-        fs.writeFileSync(path.join(reportDir, name), content),
-    });
-  }
+  saveArtifacts({
+    dir: reportDir,
+    report,
+    readLogcat: () => adbQuick('logcat', '-d'),
+    readScreen: () =>
+      execFileSync('adb', ['exec-out', 'screencap', '-p'], {
+        timeout: REPORT_ADB_MS,
+        maxBuffer: 64 * 1024 * 1024,
+      }),
+    mkdir: (target) => fs.mkdirSync(target, { recursive: true }),
+    write: (name, content) =>
+      fs.writeFileSync(path.join(reportDir, name), content),
+  });
 }
 
 await stopServer();
