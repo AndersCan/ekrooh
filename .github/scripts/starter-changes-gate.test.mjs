@@ -156,3 +156,15 @@ test('push and pull_request triggers both list e2e/package.json', () => {
     assert.match(triggerSection(event), /^ {6}- e2e\/package\.json$/m, event);
   }
 });
+
+test('the Android reload step clears the host dev-storage before the reload check', () => {
+  const step = workflow.slice(
+    workflow.indexOf('- name: Edit render.ts, wait for the emulator to reload'),
+  );
+  const script = step.match(/^ {10}script: (.*)$/m);
+  assert.ok(script, 'the reload step has no script line');
+  const clear = script[1].indexOf('rm -rf "$STARTER_DIR/.dev-storage"');
+  const reload = script[1].indexOf('starter-android-reload.mjs');
+  assert.notEqual(clear, -1, 'the reload step does not clear .dev-storage');
+  assert.ok(clear < reload, 'the clear must run before the reload check');
+});
