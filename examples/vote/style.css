@@ -28,6 +28,10 @@ h1 {
 button {
   padding: 0.75rem 1rem;
   font-size: 1.1rem;
+  /* A press held a moment starts a text selection on iOS and the click is lost. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .buttons {
