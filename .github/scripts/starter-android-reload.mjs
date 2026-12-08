@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import readline from 'node:readline';
 import path from 'node:path';
 import { attachTry, reopenCheck, within } from './starter-android-attach.mjs';
+import { saveArtifacts } from './starter-android-artifacts.mjs';
 
 // Budgets in seconds. Every wait is on what the page shows, never a sleep.
 const DEV = 90;
@@ -300,43 +301,6 @@ async function run() {
   return true;
 }
 
-/**
- * @typedef {object} SaveArtifactsOptions
- * @property {string} dir where the workflow uploads the failure files from
- * @property {string} report the failure report, written as attach-log.txt
- */
-
-/**
- * Writes the failure files the workflow uploads: the report, the unfiltered
- * logcat and a screenshot of the device as it was left.
- * @param {SaveArtifactsOptions} options
- */
-function saveArtifacts(options) {
-  const target = options.dir;
-  fs.mkdirSync(target, { recursive: true });
-  fs.writeFileSync(path.join(target, 'attach-log.txt'), options.report);
-  try {
-    fs.writeFileSync(path.join(target, 'logcat.txt'), adbQuick('logcat', '-d'));
-  } catch (error) {
-    const reason = String(error.message).split('\n')[0];
-    fs.writeFileSync(
-      path.join(target, 'logcat.txt'),
-      `adb logcat failed: ${reason}\n`,
-    );
-  }
-  try {
-    fs.writeFileSync(
-      path.join(target, 'screen.png'),
-      execFileSync('adb', ['exec-out', 'screencap', '-p'], {
-        timeout: REPORT_ADB_MS,
-        maxBuffer: 64 * 1024 * 1024,
-      }),
-    );
-  } catch {
-    /* no screenshot: the other files still upload */
-  }
-}
-
 // Overall cap: fail at whatever stage is current.
 const result = await Promise.race([
   run().catch((error) => {
@@ -418,7 +382,20 @@ if (result) {
     fullLog +
     `--- node scripts/dev.mjs (last ${LOG_LINES} lines) ---\n${lines.slice(-LOG_LINES).join('\n')}`;
   console.error(report);
-  if (reportDir) saveArtifacts({ dir: reportDir, report });
+  if (reportDir) {
+    fs.mkdirSync(reportDir, { recursive: true });
+    saveArtifacts({
+      report,
+      readLogcat: () => adbQuick('logcat', '-d'),
+      readScreen: () =>
+        execFileSync('adb', ['exec-out', 'screencap', '-p'], {
+          timeout: REPORT_ADB_MS,
+          maxBuffer: 64 * 1024 * 1024,
+        }),
+      write: (name, content) =>
+        fs.writeFileSync(path.join(reportDir, name), content),
+    });
+  }
 }
 
 await stopServer();

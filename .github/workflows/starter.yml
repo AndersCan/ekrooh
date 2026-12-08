@@ -8,6 +8,7 @@ on:
       - .github/workflows/starter.yml
       - .github/scripts/starter-vote-journey.mjs
       - .github/scripts/starter-android-reload.mjs
+      - .github/scripts/starter-android-artifacts.mjs
       - .github/scripts/starter-android-attach.mjs
       - .github/scripts/starter-vote-phone-sync.mjs
       - .github/scripts/starter-vote-native-sync.yaml
@@ -16,6 +17,7 @@ on:
       - .github/scripts/starter-two-phones.test.mjs
       - .github/scripts/starter-android-main-activity.test.mjs
       - .github/scripts/starter-changes-gate.test.mjs
+      - .github/scripts/starter-android-artifacts.test.mjs
       - '.github/scripts/starter-ios-reload/**'
       - e2e/package.json
   pull_request:
@@ -26,6 +28,7 @@ on:
       - .github/workflows/starter.yml
       - .github/scripts/starter-vote-journey.mjs
       - .github/scripts/starter-android-reload.mjs
+      - .github/scripts/starter-android-artifacts.mjs
       - .github/scripts/starter-vote-phone-sync.mjs
       - .github/scripts/starter-vote-native-sync.yaml
       - .github/scripts/starter-two-phones.mjs
@@ -33,6 +36,7 @@ on:
       - .github/scripts/starter-two-phones.test.mjs
       - .github/scripts/starter-android-main-activity.test.mjs
       - .github/scripts/starter-changes-gate.test.mjs
+      - .github/scripts/starter-android-artifacts.test.mjs
       - .github/scripts/starter-android-attach.mjs
       - '.github/scripts/starter-ios-reload/**'
       # The web job installs this PR's @ekrooh/bare, so package changes run it too.
@@ -103,7 +107,7 @@ jobs:
         run: npm ci
 
       - name: Walk script tests
-        run: node --test .github/scripts/starter-two-phones.test.mjs .github/scripts/starter-android-main-activity.test.mjs .github/scripts/starter-changes-gate.test.mjs
+        run: node --test .github/scripts/starter-two-phones.test.mjs .github/scripts/starter-android-main-activity.test.mjs .github/scripts/starter-changes-gate.test.mjs .github/scripts/starter-android-artifacts.test.mjs
 
       - name: Pack this PR's @ekrooh/bare
         if: github.event_name == 'pull_request'
