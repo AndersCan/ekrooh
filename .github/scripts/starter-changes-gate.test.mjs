@@ -156,3 +156,22 @@ test('push and pull_request triggers both list e2e/package.json', () => {
     assert.match(triggerSection(event), /^ {6}- e2e\/package\.json$/m, event);
   }
 });
+
+test('the Android reload job uploads its failure files', () => {
+  const step = workflow.slice(
+    workflow.indexOf('- name: Edit render.ts, wait for the emulator to reload'),
+  );
+  const script = step.match(/^ {10}script: (.*)$/m);
+  assert.ok(script, 'the reload step has no script line');
+  assert.match(
+    script[1],
+    /starter-android-reload\.mjs "\$STARTER_DIR" "\$RUNNER_TEMP\/reload-artifacts"$/,
+  );
+  const upload = step.indexOf('- name: Upload the reload failure files');
+  assert.notEqual(upload, -1, 'the reload job has no failure upload step');
+  assert.match(step.slice(upload), /if: \$\{\{ failure\(\) \}\}/);
+  assert.match(
+    step.slice(upload),
+    /path: \$\{\{ runner\.temp \}\}\/reload-artifacts$/m,
+  );
+});

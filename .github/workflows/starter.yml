@@ -456,7 +456,15 @@ jobs:
           emulator-boot-timeout: 300
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
-          script: node .github/scripts/starter-android-reload.mjs "$STARTER_DIR"
+          script: node .github/scripts/starter-android-reload.mjs "$STARTER_DIR" "$RUNNER_TEMP/reload-artifacts"
+
+      - name: Upload the reload failure files
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: starter-android-reload-failure
+          path: ${{ runner.temp }}/reload-artifacts
+          if-no-files-found: warn
 
   ios:
     name: Starter / ios

@@ -40,6 +40,8 @@ function usage(message) {
 }
 
 const dir = process.argv[2];
+// Optional: where the failure files go (the workflow uploads them).
+const reportDir = process.argv[3];
 if (!dir || !fs.existsSync(path.join(dir, 'package.json'))) {
   usage('usage: node .github/scripts/starter-android-reload.mjs <starter-dir>');
 }
@@ -298,6 +300,43 @@ async function run() {
   return true;
 }
 
+/**
+ * @typedef {object} SaveArtifactsOptions
+ * @property {string} dir where the workflow uploads the failure files from
+ * @property {string} report the failure report, written as attach-log.txt
+ */
+
+/**
+ * Writes the failure files the workflow uploads: the report, the unfiltered
+ * logcat and a screenshot of the device as it was left.
+ * @param {SaveArtifactsOptions} options
+ */
+function saveArtifacts(options) {
+  const target = options.dir;
+  fs.mkdirSync(target, { recursive: true });
+  fs.writeFileSync(path.join(target, 'attach-log.txt'), options.report);
+  try {
+    fs.writeFileSync(path.join(target, 'logcat.txt'), adbQuick('logcat', '-d'));
+  } catch (error) {
+    const reason = String(error.message).split('\n')[0];
+    fs.writeFileSync(
+      path.join(target, 'logcat.txt'),
+      `adb logcat failed: ${reason}\n`,
+    );
+  }
+  try {
+    fs.writeFileSync(
+      path.join(target, 'screen.png'),
+      execFileSync('adb', ['exec-out', 'screencap', '-p'], {
+        timeout: REPORT_ADB_MS,
+        maxBuffer: 64 * 1024 * 1024,
+      }),
+    );
+  } catch {
+    /* no screenshot: the other files still upload */
+  }
+}
+
 // Overall cap: fail at whatever stage is current.
 const result = await Promise.race([
   run().catch((error) => {
@@ -366,19 +405,20 @@ if (result) {
       fullLog = `--- logcat unfiltered failed: ${String(error.message).split('\n')[0]}\n`;
     }
   }
-  console.error(
+  const report =
     `starter android reload: FAIL at ${stage} after ${seconds()} s: ${wanted}\n` +
-      `page: ${pageText}\npage url: ${pageUrl}\n` +
-      `--- page console (last ${LOG_LINES} lines) ---\n${consoleText}\n` +
-      (stage === 'attach' || stage === 'reopen'
-        ? `last attach error: ${attachError}\n`
-        : '') +
-      `--- adb ---\n${adbState}\n` +
-      `--- logcat (last ${LOG_LINES} lines) ---\n${logcat}\n` +
-      `--- app log BARE_KOTLIN (last ${LOG_LINES} lines) ---\n${appLog}\n` +
-      fullLog +
-      `--- node scripts/dev.mjs (last ${LOG_LINES} lines) ---\n${lines.slice(-LOG_LINES).join('\n')}`,
-  );
+    `page: ${pageText}\npage url: ${pageUrl}\n` +
+    `--- page console (last ${LOG_LINES} lines) ---\n${consoleText}\n` +
+    (stage === 'attach' || stage === 'reopen'
+      ? `last attach error: ${attachError}\n`
+      : '') +
+    `--- adb ---\n${adbState}\n` +
+    `--- logcat (last ${LOG_LINES} lines) ---\n${logcat}\n` +
+    `--- app log BARE_KOTLIN (last ${LOG_LINES} lines) ---\n${appLog}\n` +
+    fullLog +
+    `--- node scripts/dev.mjs (last ${LOG_LINES} lines) ---\n${lines.slice(-LOG_LINES).join('\n')}`;
+  console.error(report);
+  if (reportDir) saveArtifacts({ dir: reportDir, report });
 }
 
 await stopServer();
