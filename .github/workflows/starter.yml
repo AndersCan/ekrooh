@@ -456,7 +456,7 @@ jobs:
           emulator-boot-timeout: 300
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
-          script: node .github/scripts/starter-android-reload.mjs "$STARTER_DIR"
+          script: rm -rf "$STARTER_DIR/.dev-storage" && node .github/scripts/starter-android-reload.mjs "$STARTER_DIR"
 
   ios:
     name: Starter / ios
