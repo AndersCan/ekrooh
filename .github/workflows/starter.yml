@@ -16,6 +16,7 @@ on:
       - .github/scripts/starter-two-phones.test.mjs
       - .github/scripts/starter-android-main-activity.test.mjs
       - '.github/scripts/starter-ios-reload/**'
+      - e2e/package.json
   pull_request:
     branches:
       - main
@@ -38,6 +39,7 @@ on:
       - 'web/**'
       - package.json
       - package-lock.json
+      - e2e/package.json
       - vite.config.js
   workflow_dispatch:
     inputs:
@@ -75,7 +77,7 @@ jobs:
         # request leaves the starter alone. Any git error falls through to true.
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ] \
-            && git diff --quiet HEAD^1 HEAD -- examples/vote .github/workflows/starter.yml .github/scripts/starter-android-reload.mjs .github/scripts/starter-android-attach.mjs .github/scripts/starter-vote-phone-sync.mjs .github/scripts/starter-vote-native-sync.yaml .github/scripts/starter-two-phones.mjs .github/scripts/starter-two-phones.yaml .github/scripts/starter-ios-reload; then
+            && git diff --quiet HEAD^1 HEAD -- examples/vote e2e/package.json package.json package-lock.json .github/workflows/starter.yml .github/scripts/starter-android-reload.mjs .github/scripts/starter-android-attach.mjs .github/scripts/starter-vote-phone-sync.mjs .github/scripts/starter-vote-native-sync.yaml .github/scripts/starter-two-phones.mjs .github/scripts/starter-two-phones.yaml .github/scripts/starter-ios-reload; then
             echo "starter=false" >> "$GITHUB_OUTPUT"
           else
             echo "starter=true" >> "$GITHUB_OUTPUT"
