@@ -279,3 +279,20 @@ test('an adb call to a device that never comes is stopped, so the failure report
   assert.equal(report.error, undefined);
   assert.equal(report.stdout.trim(), '""');
 });
+
+test('topology H boots one emulator: the browser page is the second device', () => {
+  assert.match(
+    source,
+    /const androidSerials = topology === 'H' \? SERIALS\.slice\(0, 1\) : SERIALS;/,
+  );
+});
+
+test('H pairs the device with the browser page, not a second emulator', () => {
+  assert.match(source, /const \[phoneA, phoneB\] = ios \? udids : androidSerials;/);
+  assert.match(source, /if \(topology === 'H'\) \{/);
+});
+
+test('the Android emulator loops use the booted serials only', () => {
+  assert.match(source, /for \(const serial of ios \? \[\] : androidSerials\) \{/);
+  assert.match(source, /if \(!ios\) for \(const serial of androidSerials\) adb\(serial, 'emu', 'kill'\);/);
+});

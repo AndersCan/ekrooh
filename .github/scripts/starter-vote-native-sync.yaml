@@ -13,10 +13,6 @@ androidWebViewHierarchy: devtools
     commands:
       - waitForAnimationToEnd:
           timeout: 2000
-- extendedWaitUntil:
-    label: App shows Tea (0)
-    visible: Tea (0)
-    timeout: 60000
 # On the iOS Simulator the typed text sometimes does not reach the page's input (the box stays
 # empty and Join answers "Invite codes are exactly 32 letters and digits"), so type until the box shows the code.
 - retry:

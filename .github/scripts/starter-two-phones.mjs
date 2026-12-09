@@ -1,22 +1,9 @@
 #!/usr/bin/env node
 /**
- * Two phones vote in sync: follows Start here's commands in order on a fresh
- * starter copy, with one Android emulator (or iPhone Simulator) on this machine, and times every step.
- * `node .github/scripts/starter-two-phones.mjs <fresh starter copy> [--platform android|ios] [--topology H|P]`
- *   H (default): the device joins the browser page's room (Start here's paste step);
- *   the vote page in Chromium is the second device. Two emulators on one runner failed to
- *   share the room, so the second peer is always the browser page.
- *   P: phone B joins phone A's room, no browser (Android only).
- * --platform ios runs one iPhone Simulator on a Mac plus the vote page in Chromium as the
- * second device: steps 4-6 stand in for Xcode's Run build, the device menu and Run;
- * needs `xcrun`, `xcodebuild`, `maestro`.
- * Steps 4-6 stand in for Android Studio (Gradle sync, Device Manager, Run); the
- * paste is typed through Maestro. Needs `maestro`, `adb`, `avdmanager` on PATH,
- * ANDROID_HOME, system image `system-images;android-35;default;x86_64`,
- * and `npm ci` + `npm run playwright:install` at the repo root.
- * Prints `step <n> <name>: <s> s (doc|stand-in)` and `total <s> s of 300`, and
- * writes the same table to $GITHUB_STEP_SUMMARY. A total over 300 s only warns.
- * Set WALK_GET_SECONDS to the seconds the degit or cp step took.
+ * Two phones vote in sync: follows Start here's commands on a starter copy, using one
+ * Android emulator or iPhone Simulator. Usage: node .github/scripts/starter-two-phones.mjs
+ * <starter copy> [--platform android|ios] [--topology H|P]. H (default): device joins
+ * browser page's room. P: phone B joins phone A's room. Prints timed steps.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -579,8 +566,8 @@ async function walk() {
       'stand-in',
       'both emulators to finish booting',
     );
-    for (const [i, serial] of SERIALS.entries()) {
-      const name = `phone${i}`;
+    for (const [index, serial] of androidSerials.entries()) {
+      const name = `phone${index}`;
       const created = spawnSync(
         'avdmanager',
         ['create', 'avd', '-n', name, '-k', IMAGE, '-d', 'pixel', '--force'],
@@ -611,7 +598,7 @@ async function walk() {
     }
     const booted = await until(
       () =>
-        SERIALS.every(
+        androidSerials.every(
           (serial) =>
             adb(
               serial,
@@ -623,7 +610,7 @@ async function walk() {
       BOOT,
     );
     if (!booted) return false;
-    for (const serial of SERIALS) {
+    for (const serial of androidSerials) {
       for (const key of [
         'window_animation_scale',
         'transition_animation_scale',
@@ -644,7 +631,7 @@ async function walk() {
       dir,
       'android/app/build/outputs/apk/debug/app-debug.apk',
     );
-    for (const serial of SERIALS) {
+    for (const serial of androidSerials) {
       const installed = await finish(
         run('adb', ['-s', serial, 'install', '-r', apk]),
         APK,
@@ -666,7 +653,7 @@ async function walk() {
     done();
   }
 
-  const [phoneA, phoneB] = ios ? udids : SERIALS;
+  const [phoneA, phoneB] = ios ? udids : androidSerials;
   let invite = '';
   let browserPage;
   begin(
@@ -861,7 +848,7 @@ if (result) {
   console.error(
     `two phones: FAIL at step ${current.n} ${current.name} after ${total} s: ${current.wanted}`,
   );
-  for (const serial of ios ? [] : SERIALS) {
+  for (const serial of ios ? [] : androidSerials) {
     const log = adb(serial, 'logcat', '-d').stdout ?? '';
     const lines = log.split('\n').filter((l) => /\[(sync|vote)\]/.test(l));
     console.error(
@@ -883,7 +870,7 @@ if (result) {
     );
 }
 
-if (!ios) for (const serial of SERIALS) adb(serial, 'emu', 'kill');
+if (!ios) for (const serial of androidSerials) adb(serial, 'emu', 'kill');
 for (const emulator of emulators) await stop(emulator.child);
 await browser.close().catch(() => {});
 if (server) await stop(server.child);
