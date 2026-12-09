@@ -340,3 +340,15 @@ test('the step 9 label names the browser page for H and iOS', () => {
     /browserPeer\n {6}\? `vote Tea on \$\{voter\}, the browser page shows Tea \(1\) \(vote\)`/,
   );
 });
+
+test('native sync: no Tea (0) wait, but the vote still taps on Tea (0) before the Tea (1) wait', () => {
+  const flow = fs.readFileSync(
+    new URL('./starter-vote-native-sync.yaml', import.meta.url),
+    'utf8',
+  );
+  assert.doesNotMatch(flow, /label: App shows Tea \(0\)/);
+  const tap = flow.indexOf('label: Vote Tea');
+  const count = flow.indexOf('label: Count goes up to Tea (1)');
+  assert.ok(tap > 0 && count > tap, 'vote tap comes before the Tea (1) wait');
+  assert.match(flow.slice(tap, count), /text: Tea \(0\)/);
+});
