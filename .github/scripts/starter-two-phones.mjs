@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Two phones vote in sync: follows Start here's commands on a starter copy, using one
- * Android emulator or iPhone Simulator. Usage: node .github/scripts/starter-two-phones.mjs
- * <starter copy> [--platform android|ios] [--topology H|P]. H (default): device joins
- * browser page's room. P: phone B joins phone A's room. Prints timed steps.
+ * Two phones vote in sync: follows Start here's commands on a starter copy and times
+ * each step. Usage: node .github/scripts/starter-two-phones.mjs <starter copy>
+ * [--platform android|ios] [--topology H|P]. H (default): one device joins the browser
+ * page's room. P: Android phone B joins phone A's room.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
