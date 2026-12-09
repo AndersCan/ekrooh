@@ -119,6 +119,12 @@ const adbQuick = (...args) =>
     timeout: REPORT_ADB_MS,
     maxBuffer: 64 * 1024 * 1024,
   });
+// True when the debug app is on the emulator (`pm list packages` prints exact names).
+function installed() {
+  return adb('shell', 'pm', 'list', 'packages', PKG)
+    .split(/\s+/)
+    .includes(`package:${PKG}`);
+}
 let page = null;
 let attachError = '(no attempt finished)';
 // The page's console output, printed with a failure: what the page got back.
@@ -186,11 +192,12 @@ async function run() {
 
   begin('install', 'the debug APK to install and start');
   /** A rerun on the same emulator keeps the last run's votes: clear them so the
-   * page starts at Tea (0). A first run has no app data yet, so pm fails: ignore it. */
-  try {
+   * page starts at Tea (0). CI boots a fresh emulator, so the app is not installed
+   * there and nothing is cleared. A clear that fails on an installed app throws. */
+  if (installed()) {
     adb('shell', 'pm', 'clear', PKG);
-  } catch {
-    /* not installed yet */
+  } else {
+    console.log(`${PKG} is not installed: no saved votes to clear`);
   }
   adb('install', '-r', apk);
   adb('shell', 'am', 'start', '-n', `${PKG}/.MainActivity`);
