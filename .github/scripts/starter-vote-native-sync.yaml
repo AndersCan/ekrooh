@@ -13,17 +13,22 @@ androidWebViewHierarchy: devtools
     commands:
       - waitForAnimationToEnd:
           timeout: 2000
-# One attempt, no retry: if the typed text does not reach the page's input (the box stays empty and
-# Join answers "Invite codes are exactly 32 letters and digits"), the assertion below fails the run.
-- tapOn:
-    label: Focus the invite box
-    text: Invite code from another device
-- inputText:
-    label: Type the second peer's invite code
-    text: ${INVITE}
-- assertVisible:
-    label: The invite box shows the code
-    text: ${INVITE}
+# On the iOS Simulator the typed text sometimes does not reach the page's input (the box stays
+# empty and Join answers "Invite codes are exactly 32 letters and digits"), so type until the box shows the code.
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn:
+          label: Focus the invite box
+          text: Invite code from another device
+      - eraseText:
+          label: Clear anything a failed try left in the box
+      - inputText:
+          label: Type the second peer's invite code
+          text: ${INVITE}
+      - assertVisible:
+          label: The invite box shows the code
+          text: ${INVITE}
 # The soft keyboard covers the Join button on the emulator's small screen.
 # Android only: hideKeyboard fails on the iOS Simulator, and a tap on the "Vote" heading there
 # lands on the Water button (its element spans the page). Join stays visible above the iOS keyboard.

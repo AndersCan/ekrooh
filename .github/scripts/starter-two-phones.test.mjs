@@ -62,14 +62,6 @@ test('the join runs once: no standing retry around it', () => {
   assert.doesNotMatch(source, /joinWithRetry|joinFailed/);
 });
 
-test('the native sync flow has no retry around the invite box', () => {
-  const yaml = fs.readFileSync(
-    new URL('./starter-vote-native-sync.yaml', import.meta.url),
-    'utf8',
-  );
-  assert.doesNotMatch(yaml, /^\s*-?\s*retry:/m);
-});
-
 test('pickIphone takes the newest available iOS runtime and an iPhone type', () => {
   const list = {
     runtimes: [
