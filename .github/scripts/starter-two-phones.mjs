@@ -663,8 +663,7 @@ async function walk() {
     'an invite code of 32 lowercase hex characters',
   );
   if (topology === 'H') {
-    const context = await browser.newContext();
-    const page = await context.newPage();
+    const page = await browser.newPage();
     await page.goto('http://localhost:5173');
     const read = async () =>
       (
@@ -676,13 +675,8 @@ async function walk() {
       ).trim();
     await until(async () => /^[0-9a-f]{32}$/.test(await read()), CODE);
     invite = await read();
-    if (ios) {
-      // The page is the second device: it stays open and must show the vote.
-      browserPage = page;
-    } else {
-      // Free the runner's CPU: the open page keeps reloading and a phone went offline.
-      await context.close();
-    }
+    // The page is the second device: it stays open and must show the vote.
+    browserPage = page;
   } else {
     // Phone A's own code, read from its page over the WebView debug socket.
     const read = async () => {

@@ -334,6 +334,14 @@ test('the vote check waits on the browser page for H and iOS, and on phone B oth
   assert.match(source, /if \(!voted\.ok \|\| !seenOk\) \{/);
 });
 
+test('H keeps the browser page open on every platform: it is the peer step 9 watches', () => {
+  assert.match(
+    source,
+    /invite = await read\(\);\n {4}\/\/ The page is the second device[^\n]*\n {4}browserPage = page;/,
+  );
+  assert.doesNotMatch(source, /context\.close\(\)/);
+});
+
 test('the step 9 label names the browser page for H and iOS', () => {
   assert.match(
     source,
