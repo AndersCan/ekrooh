@@ -71,6 +71,13 @@ jobs:
         if: matrix.language == 'kotlin'
         run: npm run prebuilds
 
+      # Reuses the Gradle dependency cache (as the Test android job does) so
+      # the build stops re-downloading every artifact from Maven and Google,
+      # which intermittently answers 429 Too Many Requests and fails configuration.
+      - name: Set up Gradle (kotlin)
+        if: matrix.language == 'kotlin'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
       - name: Build Kotlin host for analysis (kotlin)
         if: matrix.language == 'kotlin'
         run: ./gradlew --no-daemon :bare-host:compileDebugKotlin
