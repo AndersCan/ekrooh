@@ -1,5 +1,6 @@
 import Hyperswarm from 'hyperswarm';
 import type { CoreError, Either } from '../messages/types';
+import { swarmOptions } from './swarm-options';
 import {
   createSyncWith,
   type Sync,
@@ -18,6 +19,8 @@ export function createSync<T>(
 ): Either<CoreError, Sync<T>> {
   return createSyncWith(options, {
     createSwarm: (seed) =>
-      new Hyperswarm({ seed, maxPeers: 16 }) as unknown as SwarmPort,
+      new Hyperswarm(
+        swarmOptions(seed, { random: Math.random }),
+      ) as unknown as SwarmPort,
   });
 }

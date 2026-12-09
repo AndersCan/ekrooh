@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Two Android emulators on one computer in the same room connect to each other. Each device's sync now binds a random DHT port instead of 49737 on all of them; on the shared emulator address 10.0.2.15 the second phone could reach its own socket and never connect to the first.
 - `Sync.connected()` counts a device only while something arrives from it, so a closed or crashed device drops out after about 6 s instead of 14 to 16 s, and counts again as soon as it is heard. Idle connections send a keep-alive every 2 s.
 - A device that joins another room with `Sync.join` no longer stays connected to, or sends and receives values with, the devices it left. A device counts and is sent values only after it shows the room code.
 
