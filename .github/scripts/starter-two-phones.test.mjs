@@ -296,3 +296,26 @@ test('the Android emulator loops use the booted serials only', () => {
   assert.match(source, /for \(const serial of ios \? \[\] : androidSerials\) \{/);
   assert.match(source, /if \(!ios\) for \(const serial of androidSerials\) adb\(serial, 'emu', 'kill'\);/);
 });
+
+test('H and iOS: the browser page is the second peer, and only the device joins', () => {
+  assert.match(source, /const browserPeer = ios \|\| topology === 'H';/);
+  assert.match(source, /const joiners = browserPeer \? \[phoneA\] : \[phoneB\];/);
+  assert.match(source, /const expect = '1 other device connected';/);
+});
+
+test('the vote check waits on the browser page for H and iOS, and on phone B otherwise', () => {
+  assert.match(source, /const voter = ios \? 'the iPhone' : 'A';/);
+  assert.match(source, /const second = browserPeer \? 'the browser page' : 'phone B';/);
+  assert.match(source, /const seen = browserPeer \? undefined : maestro\(phoneB, 'see'\);/);
+  assert.match(source, /const seenOk = browserPeer\n {4}\? await browserPage/);
+  assert.match(source, /\.waitFor\(\{ timeout: \(ios \? VOTE_IOS : VOTE\) \* 1000 \}\)/);
+  assert.match(source, /if \(seenOk\) \{/);
+  assert.match(source, /if \(!voted\.ok \|\| !seenOk\) \{/);
+});
+
+test('the step 9 label names the browser page for H and iOS', () => {
+  assert.match(
+    source,
+    /browserPeer\n {6}\? `vote Tea on \$\{voter\}, the browser page shows Tea \(1\) \(vote\)`/,
+  );
+});

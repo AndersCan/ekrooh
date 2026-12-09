@@ -562,7 +562,7 @@ async function walk() {
 
     begin(
       5,
-      'create and boot two emulators (Device Manager)',
+      'create and boot the emulators (Device Manager)',
       'stand-in',
       'both emulators to finish booting',
     );
@@ -728,11 +728,9 @@ async function walk() {
     'doc',
     'the last phone to join and show the others connected',
   );
-  const joiners = ios
-    ? [phoneA]
-    : topology === 'H'
-      ? [phoneA, phoneB]
-      : [phoneB];
+  // H: the browser page is the second peer, so only the device joins.
+  const browserPeer = ios || topology === 'H';
+  const joiners = browserPeer ? [phoneA] : [phoneB];
   const lapStart = Date.now();
   const lap = (what) =>
     console.log(
@@ -740,10 +738,7 @@ async function walk() {
     );
   // One phone after the other: the second looks the room up after the first has
   // announced it. Joined at the same moment, the phones can miss each other.
-  const expect =
-    topology === 'H' && !ios
-      ? '2 other devices connected'
-      : '1 other device connected';
+  const expect = '1 other device connected';
   for (const [index, serial] of joiners.entries()) {
     if (!ios) {
       adb(serial, 'reconnect', 'offline');
@@ -763,37 +758,38 @@ async function walk() {
   }
   done();
 
+  const voter = ios ? 'the iPhone' : 'A';
+  const second = browserPeer ? 'the browser page' : 'phone B';
   begin(
     9,
-    ios
-      ? 'vote Tea on the iPhone, the browser page shows Tea (1) (vote)'
+    browserPeer
+      ? `vote Tea on ${voter}, the browser page shows Tea (1) (vote)`
       : 'vote Tea on A, B shows Tea (1) (vote)',
     'doc',
-    ios ? 'the browser page to show Tea (1)' : 'phone B to show Tea (1)',
+    `${second} to show Tea (1)`,
   );
   // Android: B's Maestro starts now so its startup overlaps A's vote; A's run also checks A sees B.
-  // iOS: the second device is the vote page in Chromium, which Playwright watches.
-  const seen = ios ? null : maestro(phoneB, 'see');
+  // iOS and H: the second device is the vote page in Chromium, which Playwright watches.
+  const seen = browserPeer ? undefined : maestro(phoneB, 'see');
   const voted = ios
     ? await maestroIos(phoneA, 'vote', { EXPECT: expect })
     : await maestro(phoneA, 'vote', { EXPECT: expect });
   if (voted.ok) console.log(`${ios ? 'the iPhone' : 'phone A'} shows Tea (1)`);
-  const seenOk = ios
+  const seenOk = browserPeer
     ? await browserPage
         .getByText('Tea (1)')
         .first()
-        .waitFor({ timeout: VOTE_IOS * 1000 })
+        .waitFor({ timeout: (ios ? VOTE_IOS : VOTE) * 1000 })
         .then(
           () => true,
           () => false,
         )
     : (await seen).ok;
-  if (seenOk)
-    console.log(`${ios ? 'the browser page' : 'phone B'} shows Tea (1)`);
+  if (seenOk) {
+    console.log(`${second} shows Tea (1)`);
+  }
   if (!voted.ok || !seenOk) {
-    current.wanted = ios
-      ? `the iPhone to show "${expect}" and Tea (1), the browser page to show Tea (1)`
-      : `A to show "${expect}" and Tea (1), B to show Tea (1)`;
+    current.wanted = `${voter} to show "${expect}" and Tea (1), ${second} to show Tea (1)`;
     return false;
   }
   done();
