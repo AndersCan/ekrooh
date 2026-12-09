@@ -1,9 +1,20 @@
 #!/usr/bin/env node
 /**
- * Two phones vote in sync: follows Start here's commands on a starter copy and times
- * each step. Usage: node .github/scripts/starter-two-phones.mjs <starter copy>
- * [--platform android|ios] [--topology H|P]. H (default): one device joins the browser
- * page's room. P: Android phone B joins phone A's room.
+ * Two phones vote in sync: follows Start here's commands in order on a fresh
+ * starter copy, with two Android emulators on this machine, and times every step.
+ * `node .github/scripts/starter-two-phones.mjs <fresh starter copy> [--platform android|ios] [--topology H|P]`
+ *   H (default): both phones join the browser page's room (Start here's paste step).
+ *   P: phone B joins phone A's room, no browser (Android only).
+ * --platform ios runs one iPhone Simulator on a Mac plus the vote page in Chromium as the
+ * second device: steps 4-6 stand in for Xcode's Run build, the device menu and Run;
+ * needs `xcrun`, `xcodebuild`, `maestro`.
+ * Steps 4-6 stand in for Android Studio (Gradle sync, Device Manager, Run); the
+ * paste is typed through Maestro. Needs `maestro`, `adb`, `avdmanager` on PATH,
+ * ANDROID_HOME, system image `system-images;android-35;default;x86_64`,
+ * and `npm ci` + `npm run playwright:install` at the repo root.
+ * Prints `step <n> <name>: <s> s (doc|stand-in)` and `total <s> s of 300`, and
+ * writes the same table to $GITHUB_STEP_SUMMARY. A total over 300 s only warns.
+ * Set WALK_GET_SECONDS to the seconds the degit or cp step took.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -74,8 +85,6 @@ const topology = topologyAt === -1 ? 'H' : args.splice(topologyAt, 2)[1];
 const platformAt = args.indexOf('--platform');
 const platform = platformAt === -1 ? 'android' : args.splice(platformAt, 2)[1];
 const ios = platform === 'ios';
-// H: the device's peer is the vote page in Chromium, so only one emulator boots.
-const androidSerials = topology === 'H' ? SERIALS.slice(0, 1) : SERIALS;
 const dir = args[0] ? path.resolve(args[0]) : null;
 if (
   !dir ||
@@ -562,12 +571,12 @@ async function walk() {
 
     begin(
       5,
-      'create and boot the emulators (Device Manager)',
+      'create and boot two emulators (Device Manager)',
       'stand-in',
       'both emulators to finish booting',
     );
-    for (const [index, serial] of androidSerials.entries()) {
-      const name = `phone${index}`;
+    for (const [i, serial] of SERIALS.entries()) {
+      const name = `phone${i}`;
       const created = spawnSync(
         'avdmanager',
         ['create', 'avd', '-n', name, '-k', IMAGE, '-d', 'pixel', '--force'],
@@ -598,7 +607,7 @@ async function walk() {
     }
     const booted = await until(
       () =>
-        androidSerials.every(
+        SERIALS.every(
           (serial) =>
             adb(
               serial,
@@ -610,7 +619,7 @@ async function walk() {
       BOOT,
     );
     if (!booted) return false;
-    for (const serial of androidSerials) {
+    for (const serial of SERIALS) {
       for (const key of [
         'window_animation_scale',
         'transition_animation_scale',
@@ -631,7 +640,7 @@ async function walk() {
       dir,
       'android/app/build/outputs/apk/debug/app-debug.apk',
     );
-    for (const serial of androidSerials) {
+    for (const serial of SERIALS) {
       const installed = await finish(
         run('adb', ['-s', serial, 'install', '-r', apk]),
         APK,
@@ -653,7 +662,7 @@ async function walk() {
     done();
   }
 
-  const [phoneA, phoneB] = ios ? udids : androidSerials;
+  const [phoneA, phoneB] = ios ? udids : SERIALS;
   let invite = '';
   let browserPage;
   begin(
@@ -663,7 +672,8 @@ async function walk() {
     'an invite code of 32 lowercase hex characters',
   );
   if (topology === 'H') {
-    const page = await browser.newPage();
+    const context = await browser.newContext();
+    const page = await context.newPage();
     await page.goto('http://localhost:5173');
     const read = async () =>
       (
@@ -675,8 +685,13 @@ async function walk() {
       ).trim();
     await until(async () => /^[0-9a-f]{32}$/.test(await read()), CODE);
     invite = await read();
-    // The page is the second device: it stays open and must show the vote.
-    browserPage = page;
+    if (ios) {
+      // The page is the second device: it stays open and must show the vote.
+      browserPage = page;
+    } else {
+      // Free the runner's CPU: the open page keeps reloading and a phone went offline.
+      await context.close();
+    }
   } else {
     // Phone A's own code, read from its page over the WebView debug socket.
     const read = async () => {
@@ -722,9 +737,11 @@ async function walk() {
     'doc',
     'the last phone to join and show the others connected',
   );
-  // H: the browser page is the second peer, so only the device joins.
-  const browserPeer = ios || topology === 'H';
-  const joiners = browserPeer ? [phoneA] : [phoneB];
+  const joiners = ios
+    ? [phoneA]
+    : topology === 'H'
+      ? [phoneA, phoneB]
+      : [phoneB];
   const lapStart = Date.now();
   const lap = (what) =>
     console.log(
@@ -732,7 +749,10 @@ async function walk() {
     );
   // One phone after the other: the second looks the room up after the first has
   // announced it. Joined at the same moment, the phones can miss each other.
-  const expect = '1 other device connected';
+  const expect =
+    topology === 'H' && !ios
+      ? '2 other devices connected'
+      : '1 other device connected';
   for (const [index, serial] of joiners.entries()) {
     if (!ios) {
       adb(serial, 'reconnect', 'offline');
@@ -752,38 +772,37 @@ async function walk() {
   }
   done();
 
-  const voter = ios ? 'the iPhone' : 'A';
-  const second = browserPeer ? 'the browser page' : 'phone B';
   begin(
     9,
-    browserPeer
-      ? `vote Tea on ${voter}, the browser page shows Tea (1) (vote)`
+    ios
+      ? 'vote Tea on the iPhone, the browser page shows Tea (1) (vote)'
       : 'vote Tea on A, B shows Tea (1) (vote)',
     'doc',
-    `${second} to show Tea (1)`,
+    ios ? 'the browser page to show Tea (1)' : 'phone B to show Tea (1)',
   );
   // Android: B's Maestro starts now so its startup overlaps A's vote; A's run also checks A sees B.
-  // iOS and H: the second device is the vote page in Chromium, which Playwright watches.
-  const seen = browserPeer ? undefined : maestro(phoneB, 'see');
+  // iOS: the second device is the vote page in Chromium, which Playwright watches.
+  const seen = ios ? null : maestro(phoneB, 'see');
   const voted = ios
     ? await maestroIos(phoneA, 'vote', { EXPECT: expect })
     : await maestro(phoneA, 'vote', { EXPECT: expect });
   if (voted.ok) console.log(`${ios ? 'the iPhone' : 'phone A'} shows Tea (1)`);
-  const seenOk = browserPeer
+  const seenOk = ios
     ? await browserPage
         .getByText('Tea (1)')
         .first()
-        .waitFor({ timeout: (ios ? VOTE_IOS : VOTE) * 1000 })
+        .waitFor({ timeout: VOTE_IOS * 1000 })
         .then(
           () => true,
           () => false,
         )
     : (await seen).ok;
-  if (seenOk) {
-    console.log(`${second} shows Tea (1)`);
-  }
+  if (seenOk)
+    console.log(`${ios ? 'the browser page' : 'phone B'} shows Tea (1)`);
   if (!voted.ok || !seenOk) {
-    current.wanted = `${voter} to show "${expect}" and Tea (1), ${second} to show Tea (1)`;
+    current.wanted = ios
+      ? `the iPhone to show "${expect}" and Tea (1), the browser page to show Tea (1)`
+      : `A to show "${expect}" and Tea (1), B to show Tea (1)`;
     return false;
   }
   done();
@@ -838,7 +857,7 @@ if (result) {
   console.error(
     `two phones: FAIL at step ${current.n} ${current.name} after ${total} s: ${current.wanted}`,
   );
-  for (const serial of ios ? [] : androidSerials) {
+  for (const serial of ios ? [] : SERIALS) {
     const log = adb(serial, 'logcat', '-d').stdout ?? '';
     const lines = log.split('\n').filter((l) => /\[(sync|vote)\]/.test(l));
     console.error(
@@ -860,7 +879,7 @@ if (result) {
     );
 }
 
-if (!ios) for (const serial of androidSerials) adb(serial, 'emu', 'kill');
+if (!ios) for (const serial of SERIALS) adb(serial, 'emu', 'kill');
 for (const emulator of emulators) await stop(emulator.child);
 await browser.close().catch(() => {});
 if (server) await stop(server.child);
