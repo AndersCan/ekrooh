@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
  * Two phones vote in sync: follows Start here's commands in order on a fresh
- * starter copy, with two Android emulators on this machine, and times every step.
+ * starter copy, with one Android emulator (or iPhone Simulator) on this machine, and times every step.
  * `node .github/scripts/starter-two-phones.mjs <fresh starter copy> [--platform android|ios] [--topology H|P]`
- *   H (default): both phones join the browser page's room (Start here's paste step).
+ *   H (default): the device joins the browser page's room (Start here's paste step);
+ *   the vote page in Chromium is the second device. Two emulators on one runner failed to
+ *   share the room, so the second peer is always the browser page.
  *   P: phone B joins phone A's room, no browser (Android only).
  * --platform ios runs one iPhone Simulator on a Mac plus the vote page in Chromium as the
  * second device: steps 4-6 stand in for Xcode's Run build, the device menu and Run;
@@ -85,6 +87,8 @@ const topology = topologyAt === -1 ? 'H' : args.splice(topologyAt, 2)[1];
 const platformAt = args.indexOf('--platform');
 const platform = platformAt === -1 ? 'android' : args.splice(platformAt, 2)[1];
 const ios = platform === 'ios';
+// H: the device's peer is the vote page in Chromium, so only one emulator boots.
+const androidSerials = topology === 'H' ? SERIALS.slice(0, 1) : SERIALS;
 const dir = args[0] ? path.resolve(args[0]) : null;
 if (
   !dir ||
