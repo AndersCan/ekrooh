@@ -181,3 +181,29 @@ test('push and pull_request triggers both list e2e/package.json', () => {
     assert.match(triggerSection(event), /^ {6}- e2e\/package\.json$/m, event);
   }
 });
+
+/** Root `npm ci` installs every workspace, so their manifests are starter inputs. */
+const WORKSPACE_MANIFESTS = [
+  'examples/web/package.json',
+  'examples/consumer-basic/package.json',
+  'apps/docs/package.json',
+];
+
+test('a pull request that changes a workspace package.json runs the starter jobs', () => {
+  for (const file of WORKSPACE_MANIFESTS) {
+    assert.equal(runGate('pull_request', { changed: [file] }), 'true', file);
+  }
+});
+
+test('push and pull_request triggers both list the workspace manifests', () => {
+  for (const event of ['push', 'pull_request']) {
+    const section = triggerSection(event);
+    for (const entry of [
+      'examples/web/package.json',
+      'examples/consumer-basic/package.json',
+      "'apps/*/package.json'",
+    ]) {
+      assert.ok(section.includes(`      - ${entry}\n`), `${event}: ${entry}`);
+    }
+  }
+});
