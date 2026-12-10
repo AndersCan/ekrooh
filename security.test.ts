@@ -52,6 +52,8 @@ function offendingLines(files: string[], pattern: RegExp): string[] {
 type Step = {
   name?: string;
   'continue-on-error'?: boolean;
+  id?: string;
+  if?: string;
   uses?: string;
   run?: string;
   with?: Record<string, unknown>;
@@ -62,6 +64,7 @@ type Job = {
   uses?: string;
   if?: string;
   needs?: string | string[];
+  outputs?: Record<string, string>;
   environment?: unknown;
   permissions?: unknown;
   strategy?: { matrix?: { include?: Record<string, string>[] } };
@@ -723,8 +726,10 @@ esac
 `,
         { mode: 0o755 },
       );
-      const run = (view: string, registryIntegrity: string) =>
-        spawnSync('bash', ['-e', '-c', step!.run!], {
+      const output = path.join(tmp, 'github-output');
+      const run = (view: string, registryIntegrity: string) => {
+        fs.writeFileSync(output, '');
+        return spawnSync('bash', ['-e', '-c', step!.run!], {
           encoding: 'utf8',
           env: {
             PATH: `${bin}:${process.env.PATH}`,
@@ -732,12 +737,18 @@ esac
             VERSION: version,
             STUB_VIEW: view,
             STUB_INTEGRITY: registryIntegrity,
+            GITHUB_OUTPUT: output,
           },
         });
+      };
+      function state() {
+        return fs.readFileSync(output, 'utf8');
+      }
 
       const missing = run('missing', '');
       expect(missing.status, missing.stderr).toBe(0);
       expect(missing.stdout).toContain('not published yet');
+      expect(state()).toBe('state=missing\n');
 
       const empty = run('empty', '');
       expect(empty.status, empty.stderr).toBe(0);
@@ -746,6 +757,7 @@ esac
       const same = run('published', local);
       expect(same.status, same.stderr).toBe(0);
       expect(same.stdout).toContain('identical contents');
+      expect(state()).toBe('state=published\n');
 
       const moved = run('published', 'sha512-other');
       expect(moved.status).toBe(1);
@@ -758,6 +770,35 @@ esac
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+
+  it('release: publish-npm skips only when the build saw this exact tarball on npm', () => {
+    // A version that appears between the build's check and the publish must
+    // fail the publish (npm refuses to overwrite), not skip it green.
+    const { wf } = workflowFiles().find(
+      (w) => w.file === '.github/workflows/release.yml',
+    )!;
+    const jobs = wf.jobs ?? {};
+    const registry = (jobs.build.steps ?? []).find(
+      (s) => s.name === 'The npm version on the registry is this tarball',
+    );
+    const steps = jobs['publish-npm'].steps ?? [];
+    const publish = steps.find((st) =>
+      lines(st.run).some((l) => l.startsWith('npm publish ')),
+    );
+    expect({
+      registryId: registry?.id,
+      npmState: jobs.build.outputs?.npm_state,
+      viewLines: steps
+        .flatMap((st) => lines(st.run))
+        .filter((l) => l.includes('npm view')),
+      publishIf: publish?.if,
+    }).toEqual({
+      registryId: 'registry',
+      npmState: '${{ steps.registry.outputs.state }}',
+      viewLines: [],
+      publishIf: "needs.build.outputs.npm_state != 'published'",
+    });
   });
 
   it('Maven release jobs that hold secrets run no build tool: Gradle stages, publish-maven.sh signs', () => {
