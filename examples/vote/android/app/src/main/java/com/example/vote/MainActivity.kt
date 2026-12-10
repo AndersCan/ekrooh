@@ -41,10 +41,18 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Saved votes and sync state go where the OS does not clear them when
+        // storage runs low (cacheDir may be), and stay out of backups.
+        storageDir = File(noBackupFilesDir, "bare").apply { mkdirs() }
+        // Votes saved by an earlier build sit in cacheDir: move them over once.
+        val legacyStorage = File(cacheDir, "bare")
+        if (legacyStorage.isDirectory) {
+            legacyStorage.copyRecursively(storageDir, overwrite = true)
+            legacyStorage.deleteRecursively()
+        }
         // bare-fs cannot read APK assets by path, so copy the built web app out
         // of assets/web into the cache dir for the worklet to serve over
         // loopback. Always re-copy: cacheDir survives `adb install -r`.
-        storageDir = File(cacheDir, "bare").apply { mkdirs() }
         webappDir = File(cacheDir, "webapp")
         bareCacheDir = File(cacheDir, "bare-cache").apply { mkdirs() }
         webappDir.deleteRecursively()
