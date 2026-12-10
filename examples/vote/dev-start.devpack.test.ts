@@ -1,5 +1,5 @@
-import fs from 'node:fs';
 import { expect, test } from 'vite-plus/test';
+import fs from 'node:fs';
 
 const source = fs.readFileSync(
   new URL('./scripts/dev.mjs', import.meta.url),
