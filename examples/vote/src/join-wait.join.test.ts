@@ -16,3 +16,9 @@ test('a failed join keeps the code to fix', async () => {
   await submitJoin(input, () => Promise.resolve(false));
   expect(input.value).toBe('a'.repeat(32));
 });
+
+test('a good join with the input unchanged clears the box', async () => {
+  const input = { value: 'a'.repeat(32) };
+  await submitJoin(input, () => Promise.resolve(true));
+  expect(input.value).toBe('');
+});

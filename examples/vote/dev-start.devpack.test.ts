@@ -13,3 +13,10 @@ test('the dev server listens only after the first Android pack is done', () => {
     { waits: true, beforeListen: true },
   );
 });
+
+test('the first build settles the wait on failure too, after the success branch', () => {
+  const settlesLast = /\);\n\s*firstBuildDone\(packChain\);\n\s*\}\);/.test(
+    source,
+  );
+  expect({ settlesLast }).toEqual({ settlesLast: true });
+});
