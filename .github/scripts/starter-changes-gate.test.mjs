@@ -92,19 +92,25 @@ function write(dir, options) {
 function runGate(event, options) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'starter-gate-'));
   try {
-    return runGateIn(root, event, options);
+    return runGateIn(root, { event, changed: options.changed });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 }
 
 /**
+ * @typedef {object} RunGateInOptions
+ * @property {string} event
+ * @property {string[]} [changed] Files the head commit rewrites. Omitted: one commit only.
+ */
+
+/**
  * @param {string} root
- * @param {string} event
- * @param {RunGateOptions} options
+ * @param {RunGateInOptions} options
  * @returns {string}
  */
-function runGateIn(root, event, options) {
+function runGateIn(root, options) {
+  const { event } = options;
   const dir = path.join(root, 'repo');
   fs.mkdirSync(dir);
   function git(...args) {
@@ -203,7 +209,10 @@ test('push and pull_request triggers both list the workspace manifests', () => {
       'examples/consumer-basic/package.json',
       "'apps/*/package.json'",
     ]) {
-      assert.ok(section.includes(`      - ${entry}\n`), `${event}: ${entry}`);
+      assert.ok(
+        section.split('\n').includes(`      - ${entry}`),
+        `${event}: ${entry}`,
+      );
     }
   }
 });
