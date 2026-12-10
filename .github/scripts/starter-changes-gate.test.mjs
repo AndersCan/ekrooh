@@ -91,6 +91,26 @@ function write(dir, options) {
  */
 function runGate(event, options) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'starter-gate-'));
+  try {
+    return runGateIn(root, { event, changed: options.changed });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/**
+ * @typedef {object} RunGateInOptions
+ * @property {string} event
+ * @property {string[]} [changed] Files the head commit rewrites. Omitted: one commit only.
+ */
+
+/**
+ * @param {string} root
+ * @param {RunGateInOptions} options
+ * @returns {string}
+ */
+function runGateIn(root, options) {
+  const { event } = options;
   const dir = path.join(root, 'repo');
   fs.mkdirSync(dir);
   function git(...args) {
@@ -151,8 +171,48 @@ test('a git error (no parent commit) falls through to true', () => {
   assert.equal(runGate('pull_request', {}), 'true');
 });
 
+test('runGate removes its fixture directory', () => {
+  const before = fs
+    .readdirSync(os.tmpdir())
+    .filter((name) => name.startsWith('starter-gate-'));
+  runGate('pull_request', { changed: ['README.md'] });
+  const after = fs
+    .readdirSync(os.tmpdir())
+    .filter((name) => name.startsWith('starter-gate-'));
+  assert.deepEqual(after, before);
+});
+
 test('push and pull_request triggers both list e2e/package.json', () => {
   for (const event of ['push', 'pull_request']) {
     assert.match(triggerSection(event), /^ {6}- e2e\/package\.json$/m, event);
+  }
+});
+
+/** Root `npm ci` installs every workspace, so their manifests are starter inputs. */
+const WORKSPACE_MANIFESTS = [
+  'examples/web/package.json',
+  'examples/consumer-basic/package.json',
+  'apps/docs/package.json',
+];
+
+test('a pull request that changes a workspace package.json runs the starter jobs', () => {
+  for (const file of WORKSPACE_MANIFESTS) {
+    assert.equal(runGate('pull_request', { changed: [file] }), 'true', file);
+  }
+});
+
+test('push and pull_request triggers both list the workspace manifests', () => {
+  for (const event of ['push', 'pull_request']) {
+    const section = triggerSection(event);
+    for (const entry of [
+      'examples/web/package.json',
+      'examples/consumer-basic/package.json',
+      "'apps/*/package.json'",
+    ]) {
+      assert.ok(
+        section.split('\n').includes(`      - ${entry}`),
+        `${event}: ${entry}`,
+      );
+    }
   }
 });

@@ -16,6 +16,10 @@ on:
       - .github/scripts/starter-changes-gate.test.mjs
       - '.github/scripts/starter-ios-reload/**'
       - e2e/package.json
+      # Root npm ci installs every workspace, so their manifests are inputs too.
+      - examples/web/package.json
+      - examples/consumer-basic/package.json
+      - 'apps/*/package.json'
   pull_request:
     branches:
       - main
@@ -38,6 +42,10 @@ on:
       - package.json
       - package-lock.json
       - e2e/package.json
+      # Root npm ci installs every workspace, so their manifests are inputs too.
+      - examples/web/package.json
+      - examples/consumer-basic/package.json
+      - 'apps/*/package.json'
       - vite.config.js
   workflow_dispatch:
     inputs:
@@ -75,7 +83,7 @@ jobs:
         # request leaves the starter alone. Any git error falls through to true.
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ] \
-            && git diff --quiet HEAD^1 HEAD -- examples/vote e2e/package.json package.json package-lock.json .github/workflows/starter.yml .github/scripts/starter-vote-phone-sync.mjs .github/scripts/starter-vote-native-sync.yaml .github/scripts/starter-two-phones.mjs .github/scripts/starter-two-phones.yaml .github/scripts/starter-ios-reload; then
+            && git diff --quiet HEAD^1 HEAD -- examples/vote e2e/package.json examples/web/package.json examples/consumer-basic/package.json 'apps/*/package.json' package.json package-lock.json .github/workflows/starter.yml .github/scripts/starter-vote-phone-sync.mjs .github/scripts/starter-vote-native-sync.yaml .github/scripts/starter-two-phones.mjs .github/scripts/starter-two-phones.yaml .github/scripts/starter-ios-reload; then
             echo "starter=false" >> "$GITHUB_OUTPUT"
           else
             echo "starter=true" >> "$GITHUB_OUTPUT"
