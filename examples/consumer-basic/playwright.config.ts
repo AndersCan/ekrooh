@@ -22,7 +22,7 @@ export default defineConfig({
   reporter: 'html',
   use: {
     baseURL: `http://127.0.0.1:${port}`,
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
   },
 
   projects: [

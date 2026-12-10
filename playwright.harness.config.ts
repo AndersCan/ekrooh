@@ -35,8 +35,8 @@ export default defineConfig({
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: 'html',
   use: {
-    /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
-    trace: 'on-first-retry',
+    /* Keep a trace of every failed test (retries are 0). See https://playwright.dev/docs/trace-viewer */
+    trace: 'retain-on-failure',
   },
 
   projects: [
