@@ -210,6 +210,7 @@ jobs:
         run: |
           ./gradlew :bare-host:publishMavenAarPublicationToLocalStagingRepository :bare-kit-runtime:publishMavenAarPublicationToLocalStagingRepository
           .github/scripts/publish-maven.test.sh
+          .github/scripts/publish-maven.upload.test.sh
 
       - name: Assert bare-host does not bundle the Bare Kit runtime
         # The ~70 MB runtime ships as its own artifact so each ekrooh release
