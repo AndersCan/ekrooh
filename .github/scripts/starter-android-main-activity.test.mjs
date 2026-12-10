@@ -64,3 +64,10 @@ test('the restart waits for the old port to close and keeps the ETag until then'
   assert.ok(closed < etag && etag < restart);
   assert.match(watch, /continue\n\s+}\s*\n\s*etag = next\.etag/);
 });
+
+test('saved votes live where the OS does not clear them, not in cacheDir', () => {
+  assert.match(
+    body('onCreate'),
+    /storageDir = File\(noBackupFilesDir, "bare"\)/,
+  );
+});
