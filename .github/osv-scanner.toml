@@ -17,3 +17,23 @@
 ecosystem = "Maven"
 ignore = true
 reason = "gradle/verification-metadata.xml lists Gradle build-tool jars (not shipped); see comment above"
+
+# css-what 7.0.0 reaches the lockfile only through astro -> svgo 4.1.0 ->
+# css-select 6, which the docs site build uses to optimise this repo's own
+# SVGs. No selector it parses comes from outside the repo, and nothing ships
+# it. The fix is css-what 8.1.0, which svgo 4.x (^7.0.0) does not accept yet.
+# Revisit by the date below: drop these once svgo moves to css-select 7.
+[[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+ignoreUntil = 2027-01-15
+reason = "css-what via astro/svgo, docs build only, parses repo SVGs; no fix in svgo 4.x"
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+ignoreUntil = 2027-01-15
+reason = "css-what via astro/svgo, docs build only, parses repo SVGs; no fix in svgo 4.x"
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+ignoreUntil = 2027-01-15
+reason = "css-what via astro/svgo, docs build only, parses repo SVGs; no fix in svgo 4.x"
