@@ -151,6 +151,17 @@ test('a git error (no parent commit) falls through to true', () => {
   assert.equal(runGate('pull_request', {}), 'true');
 });
 
+test('runGate removes its fixture directory', () => {
+  const before = fs
+    .readdirSync(os.tmpdir())
+    .filter((name) => name.startsWith('starter-gate-'));
+  runGate('pull_request', { changed: ['README.md'] });
+  const after = fs
+    .readdirSync(os.tmpdir())
+    .filter((name) => name.startsWith('starter-gate-'));
+  assert.deepEqual(after, before);
+});
+
 test('push and pull_request triggers both list e2e/package.json', () => {
   for (const event of ['push', 'pull_request']) {
     assert.match(triggerSection(event), /^ {6}- e2e\/package\.json$/m, event);
