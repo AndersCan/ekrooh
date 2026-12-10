@@ -165,6 +165,12 @@ function packAndroid() {
   );
 }
 
+/** Settles once the first worklet build and its Android pack are done. */
+let firstBuildDone = () => {};
+const firstPack = new Promise((resolve) => {
+  firstBuildDone = resolve;
+});
+
 function scheduleRestart() {
   if (restartTimer) clearTimeout(restartTimer);
   restartTimer = setTimeout(() => {
@@ -192,12 +198,17 @@ const worklet = await context({
             console.log(
               '[vote] Worklet build failed; keeping the old backend.',
             );
+          firstBuildDone(packChain);
         });
       },
     },
   ],
 });
 await worklet.watch();
+// The Android debug app fetches the bundle as soon as the page port answers:
+// listen only once it is packed, so the first start runs the dev worklet
+// rather than the packaged one, which the first tick would replace.
+await firstPack;
 
 // The page reads this to find its backend (src/transport.ts).
 process.env.VITE_BACKEND_PORT = String(backendPort);
