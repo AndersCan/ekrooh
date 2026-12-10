@@ -16,7 +16,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Can break: sync wire v2, first carried by 0.9.0. Each connection starts with a room proof line, and values are sent only after the peer's proof checks out. A device on 0.8.0 or earlier still counts a device on this version as connected but receives none of its values. Each device prints "update @ekrooh/bare on both devices" when it receives a value from the other version, so when only one side has published, the line prints on that side only. Update `@ekrooh/bare` to 0.9.0 on every device in the room.
+- Can break: sync wire v2, first carried by 0.9.0. Each connection starts with a room proof line, and values are sent only after the peer's proof checks out. A device on 0.8.0 or earlier still counts a device on this version as connected but receives none of its values, and prints "update @ekrooh/bare on both devices" as soon as one connects, since its room proof line is already v2. A device on this version prints the line when it receives a value from an older device. Update `@ekrooh/bare` to 0.9.0 on every device in the room.
 
 ## [0.8.0] - 2026-11-19
 

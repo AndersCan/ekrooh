@@ -39,16 +39,16 @@ const total = sync.values().reduce((n, v) => n + (v.value.tea ?? 0), 0);
 
 ## API
 
-| Call                              | What it does                                                                                                        |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `createSync({ storage?, parse })` | Starts sync. Returns `[error, sync]`.                                                                               |
-| `sync.invite()`                   | This device's room code (32 lowercase hex characters).                                                              |
-| `sync.join(code)`                 | Leaves the current room and joins another. Trims and lowercases `code`.                                             |
-| `sync.publish(value)`             | Replaces this device's value and sends it to connected devices.                                                     |
-| `sync.values()`                   | `{ peer, self, value }[]`: this device first, then others by peer id.                                               |
-| `sync.connected()`                | Other devices heard from in the last 6 s.                                                                           |
-| `sync.onChange(fn)`               | Called when a value changes, a device connects or disconnects, or `join` succeeds. Returns an unsubscribe function. |
-| `sync.close()`                    | Stops syncing.                                                                                                      |
+| Call                              | What it does                                                                                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `createSync({ storage?, parse })` | Starts sync. Returns `[error, sync]`.                                                                                                            |
+| `sync.invite()`                   | This device's room code (32 lowercase hex characters).                                                                                           |
+| `sync.join(code)`                 | Leaves the current room and joins another. Trims and lowercases `code`.                                                                          |
+| `sync.publish(value)`             | Replaces this device's value and sends it to connected devices.                                                                                  |
+| `sync.values()`                   | `{ peer, self, value }[]`: this device first, then others by peer id.                                                                            |
+| `sync.connected()`                | Other devices heard from in the last 6 s.                                                                                                        |
+| `sync.onChange(fn)`               | Called when a value changes, a device connects, disconnects, goes silent or is heard again, or `join` succeeds. Returns an unsubscribe function. |
+| `sync.close()`                    | Stops syncing.                                                                                                                                   |
 
 Errors are values (`[CoreError, null]`): `sync/bad-invite`, `sync/not-json`,
 `sync/value-too-large` (over 16 KiB of JSON), `sync/closed`, and

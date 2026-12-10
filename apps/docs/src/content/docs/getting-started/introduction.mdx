@@ -48,12 +48,17 @@ not the runtime that implements it.
 - web/transports/ — `MessageTransport` plus WebSocket and mock transports
 - android/ — Android host **library** (`:bare-host`)
 - ios/ — iOS host **Swift package** (`BareHost`)
-- examples/ — reference apps: web/, android-app/, ios-app/, desktop-app/, and
-  consumer-basic/ (a minimal consumer of the published package)
+- examples/ — reference apps: web/, android-app/, ios-app/, desktop-app/,
+  consumer-basic/ (a minimal consumer of the published package), and vote/
+  (the starter app)
 - e2e/ — Playwright specs against the mock transport
 - scripts/ — dev runner, Playwright browser wrapper, prebuild fetcher
 - apps/docs/ — this documentation site (Astro Starlight, GitHub Pages)
 - templates/ — shared deploy templates
+- api/ — public API snapshot (`public-api.d.mts.snap`)
+- docs/ — ADRs, the security model and contributor notes
+- gradle/ — Gradle wrapper and dependency verification metadata
+- test/ — Bare runtime stubs for unit tests
 - research/ — design notes
 - prebuilds/ — Bare Kit prebuilds (gitignored build output)
 
