@@ -120,6 +120,7 @@
     }
   },
   "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+    "css-what": "8.1.0"
   }
 }
