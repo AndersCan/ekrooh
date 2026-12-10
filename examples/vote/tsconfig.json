@@ -10,5 +10,6 @@
     "skipLibCheck": true,
     "isolatedModules": true
   },
-  "include": ["src", "worklet", "vite.config.ts"]
+  "include": ["src", "worklet", "vite.config.ts"],
+  "exclude": ["src/**/*.test.ts"]
 }

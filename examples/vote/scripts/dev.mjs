@@ -205,9 +205,11 @@ const worklet = await context({
   ],
 });
 await worklet.watch();
-// The Android debug app fetches the bundle as soon as the page port answers:
-// listen only once it is packed, so the first start runs the dev worklet
-// rather than the packaged one, which the first tick would replace.
+/**
+ * The Android debug app fetches the bundle as soon as the page port answers:
+ * listen only once it is packed, so the first start runs the dev worklet
+ * rather than the packaged one, which the first tick would replace.
+ */
 await firstPack;
 
 // The page reads this to find its backend (src/transport.ts).
