@@ -62,7 +62,8 @@ jobs:
       # The Bare Kit runtime (to.holepunch.bare.kit.IPC + Worklet) ships as a
       # prebuilt jar in prebuilds/android/bare-kit/classes.jar (gitignored,
       # fetched from holepunchto/bare-kit releases). The android host compiles
-      # against it via `api fileTree(...)`, so CodeQL's kotlin analysis must have
+      # against it through `api project(":bare-kit-runtime")`, which repackages
+      # prebuilds/android/bare-kit, so CodeQL's kotlin analysis must have
       # the jar on its classpath or `IPC` (and its `write` method) won't resolve
       # — which is exactly issue #137. The normal Test `android` job fetches it
       # with `npm run prebuilds` first; this job skipped that step, so warm the

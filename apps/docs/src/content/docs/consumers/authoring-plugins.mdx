@@ -71,7 +71,7 @@ export const photosPlugin = definePlugin('app.photos', photoSpecs, {
 - **`dispatch`** handlers are fire-and-forget.
 - A plugin with no local handlers (e.g. a host-delegated permission plugin)
   passes neither — it declares events only and the host answers them.
-- A declared event with no handler is answered `UNSUPPORTED_EVENT`.
+- A declared event with no handler is answered `UNSUPPORTED_CAPABILITY`.
 
 ## 3. Register it
 
