@@ -337,6 +337,18 @@ describe('sync engine', () => {
     expect(sync.values().at(-1)?.value).toEqual({ n: 100 });
   });
 
+  it('prunes to 16 devices when a new device connects over disconnected ones', () => {
+    for (let id = 2; id <= 17; id++) {
+      const conn = enter({ conn: swarm.connect(id) });
+      conn.receive(line({ n: id }));
+      conn.emit('close');
+    }
+    const conn = enter({ conn: swarm.connect(99) });
+    conn.receive(line({ n: 99 }));
+    expect(sync.values().length).toBeLessThanOrEqual(16);
+    expect(sync.values().map((v) => v.value)).toContainEqual({ n: 99 });
+  });
+
   it('does not show old-room values after join and reconnect', () => {
     enter({ conn: swarm.connect(2) }).receive(line({ n: 2 }));
     sync.join('ab'.repeat(16));
@@ -551,13 +563,59 @@ describe('sync engine liveness', () => {
       changes.n++;
     });
     await vi.advanceTimersByTimeAsync(5000);
-    vi.setSystemTime(Date.now() + 1001);
+    vi.setSystemTime(Date.now() + 2001);
     await vi.advanceTimersByTimeAsync(1000);
     expect(sync.connected()).toBe(1);
     expect(changes.n).toBe(0);
     await vi.advanceTimersByTimeAsync(4000);
     vi.setSystemTime(Date.now() + 1000);
     await vi.advanceTimersByTimeAsync(1000);
+    expect(sync.connected()).toBe(0);
+  });
+
+  it('does not treat a check 1.5 s late as a suspend', async () => {
+    const conn = enter({ conn: swarm.connect(2) });
+    conn.receive(line({ tea: 1 }));
+    await vi.advanceTimersByTimeAsync(5000);
+    vi.setSystemTime(Date.now() + 1500);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sync.connected()).toBe(0);
+  });
+
+  it('keeps dropping a silent device when every check runs 1.5 s late', async () => {
+    const conn = enter({ conn: swarm.connect(2) });
+    conn.receive(line({ tea: 1 }));
+    for (let check = 0; check < 8; check++) {
+      await vi.advanceTimersByTimeAsync(1000);
+      vi.setSystemTime(Date.now() + 1500);
+    }
+    expect(sync.connected()).toBe(0);
+  });
+
+  it('does not treat a check exactly 2 s late as a suspend', async () => {
+    const conn = enter({ conn: swarm.connect(2) });
+    conn.receive(line({ tea: 1 }));
+    await vi.advanceTimersByTimeAsync(5000);
+    vi.setSystemTime(Date.now() + 2000);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sync.connected()).toBe(0);
+  });
+
+  it('keeps silence running when two checks read the same time', async () => {
+    const conn = enter({ conn: swarm.connect(2) });
+    conn.receive(line({ tea: 1 }));
+    await vi.advanceTimersByTimeAsync(5000);
+    vi.setSystemTime(Date.now() - 1000);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(sync.connected()).toBe(0);
+  });
+
+  it('stops counting a silent device after the wall clock steps back', async () => {
+    const conn = enter({ conn: swarm.connect(2) });
+    conn.receive(line({ tea: 1 }));
+    await vi.advanceTimersByTimeAsync(1000);
+    vi.setSystemTime(Date.now() - 60_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(sync.connected()).toBe(0);
   });
 });

@@ -90,6 +90,8 @@ const KEEP_ALIVE_MS = 2000;
 const SILENT_MS = 6000;
 /** How often silence is checked. */
 const CHECK_MS = 1000;
+/** A check that runs this much later than CHECK_MS means the device was suspended. */
+const LATE_MS = 2000;
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
 
@@ -257,6 +259,7 @@ export function createSyncWith<T>(
           }
           link.proven = true;
           recount(peer);
+          prune();
           if (selfLine !== undefined) conn.write(selfLine);
           console.log(
             `[sync] peer ${short} connected (${connected()} connected)`,
@@ -306,7 +309,9 @@ export function createSyncWith<T>(
 
   const timer = setInterval(() => {
     const now = Date.now();
-    const late = now - lastCheck > 2 * CHECK_MS;
+    const gap = now - lastCheck;
+    // A negative gap means the wall clock stepped back: restart every silence.
+    const late = gap < 0 || gap > CHECK_MS + LATE_MS;
     lastCheck = now;
     let changed = false;
     for (const peer of peers.values()) {
