@@ -37,8 +37,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:4173',
 
-    /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
-    trace: 'on-first-retry',
+    /* Keep a trace of every failed test (retries are 0). See https://playwright.dev/docs/trace-viewer */
+    trace: 'retain-on-failure',
   },
 
   /* Configure projects for major browsers */

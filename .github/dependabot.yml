@@ -17,7 +17,10 @@ updates:
     open-pull-requests-limit: 10
 
   - package-ecosystem: 'gradle'
-    directory: '/'
+    # The vote starter's Android build has its own wrapper, which CI builds too.
+    directories:
+      - '/'
+      - '/examples/vote/android'
     schedule:
       interval: 'weekly'
     # One PR for all Gradle bumps (AGP's application and library plugins move
