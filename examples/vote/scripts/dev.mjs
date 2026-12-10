@@ -170,6 +170,13 @@ let firstBuildDone = () => {};
 const firstPack = new Promise((resolve) => {
   firstBuildDone = resolve;
 });
+let pageStarted = false;
+/** Listens once, after the first build and its Android pack are done. */
+function startPageOnce() {
+  if (pageStarted) return;
+  pageStarted = true;
+  void firstPack.then(startPage);
+}
 
 function scheduleRestart() {
   if (restartTimer) clearTimeout(restartTimer);
@@ -199,6 +206,7 @@ const worklet = await context({
               '[vote] Worklet build failed; keeping the old backend.',
             );
           firstBuildDone(packChain);
+          startPageOnce();
         });
       },
     },
@@ -210,49 +218,49 @@ await worklet.watch();
  * listen only once it is packed, so the first start runs the dev worklet
  * rather than the packaged one, which the first tick would replace.
  */
-await firstPack;
-
-// The page reads this to find its backend (src/transport.ts).
-process.env.VITE_BACKEND_PORT = String(backendPort);
-server = await createServer({
-  root,
-  // 127.0.0.1: the Android emulator reaches this computer's 127.0.0.1 as 10.0.2.2.
-  // The port must match DEV_SERVER_URL in android/app/build.gradle.
-  server: { host: '127.0.0.1', port: pagePort, strictPort: true },
-  plugins: second
-    ? []
-    : [
-        {
-          name: 'worklet-bundle',
-          // Before Vite's own middlewares, so the page fallback never answers it.
-          configureServer: (viteServer) =>
-            void viteServer.middlewares.use(bundleRoute.handle),
-        },
-      ],
-});
-try {
-  await server.listen();
-} catch (error) {
-  const message = error instanceof Error ? error.message : String(error);
-  if (message.includes('in use') || message.includes('EADDRINUSE')) {
-    console.log(
-      `[vote] Port ${pagePort} is in use. Stop the other dev server and run it again.`,
-    );
-  } else {
-    console.log(`[vote] ${message}`);
+async function startPage() {
+  // The page reads this to find its backend (src/transport.ts).
+  process.env.VITE_BACKEND_PORT = String(backendPort);
+  server = await createServer({
+    root,
+    // 127.0.0.1: the Android emulator reaches this computer's 127.0.0.1 as 10.0.2.2.
+    // The port must match DEV_SERVER_URL in android/app/build.gradle.
+    server: { host: '127.0.0.1', port: pagePort, strictPort: true },
+    plugins: second
+      ? []
+      : [
+          {
+            name: 'worklet-bundle',
+            // Before Vite's own middlewares, so the page fallback never answers it.
+            configureServer: (viteServer) =>
+              void viteServer.middlewares.use(bundleRoute.handle),
+          },
+        ],
+  });
+  try {
+    await server.listen();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('in use') || message.includes('EADDRINUSE')) {
+      console.log(
+        `[vote] Port ${pagePort} is in use. Stop the other dev server and run it again.`,
+      );
+    } else {
+      console.log(`[vote] ${message}`);
+    }
+    shuttingDown = true;
+    await stopBare();
+    await worklet.dispose();
+    process.exit(1);
   }
-  shuttingDown = true;
-  await stopBare();
-  await worklet.dispose();
-  process.exit(1);
+  server.printUrls();
+  console.log(
+    `vote ready: http://localhost:${pagePort} (browser)${second ? '' : ` and http://10.0.2.2:${pagePort} (Android emulator debug app)`}`,
+  );
+  console.log(
+    'Saving worklet/ restarts the app backend on this computer and reloads browser pages (each device keeps its own votes). A new native package needs npm run sync.',
+  );
 }
-server.printUrls();
-console.log(
-  `vote ready: http://localhost:${pagePort} (browser)${second ? '' : ` and http://10.0.2.2:${pagePort} (Android emulator debug app)`}`,
-);
-console.log(
-  'Saving worklet/ restarts the app backend on this computer and reloads browser pages (each device keeps its own votes). A new native package needs npm run sync.',
-);
 
 async function shutdown() {
   if (shuttingDown) return;
