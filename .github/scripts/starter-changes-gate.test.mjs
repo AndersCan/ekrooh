@@ -91,6 +91,20 @@ function write(dir, options) {
  */
 function runGate(event, options) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'starter-gate-'));
+  try {
+    return runGateIn(root, event, options);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/**
+ * @param {string} root
+ * @param {string} event
+ * @param {RunGateOptions} options
+ * @returns {string}
+ */
+function runGateIn(root, event, options) {
   const dir = path.join(root, 'repo');
   fs.mkdirSync(dir);
   function git(...args) {
