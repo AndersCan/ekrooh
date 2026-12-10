@@ -14,10 +14,13 @@ export function createJoinWait(now: () => number = Date.now) {
   };
 }
 
-/** Clears the box only when the join worked, so a bad code stays to fix. */
+/** Clears the box only when the join worked, so a bad code stays to fix,
+ * and only if it still holds the code sent, so text typed meanwhile stays. */
 export async function submitJoin(
   input: { value: string },
   join: (code: string) => Promise<boolean>,
 ): Promise<void> {
-  if (await join(input.value)) input.value = '';
+  const code = input.value;
+  if (!(await join(code))) return;
+  if (input.value === code) input.value = '';
 }
