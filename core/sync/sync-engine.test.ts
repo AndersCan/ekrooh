@@ -592,6 +592,24 @@ describe('sync engine liveness', () => {
     expect(sync.connected()).toBe(0);
   });
 
+  it('does not treat a check exactly 2 s late as a suspend', async () => {
+    const conn = enter({ conn: swarm.connect(2) });
+    conn.receive(line({ tea: 1 }));
+    await vi.advanceTimersByTimeAsync(5000);
+    vi.setSystemTime(Date.now() + 2000);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sync.connected()).toBe(0);
+  });
+
+  it('keeps silence running when two checks read the same time', async () => {
+    const conn = enter({ conn: swarm.connect(2) });
+    conn.receive(line({ tea: 1 }));
+    await vi.advanceTimersByTimeAsync(5000);
+    vi.setSystemTime(Date.now() - 1000);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(sync.connected()).toBe(0);
+  });
+
   it('stops counting a silent device after the wall clock steps back', async () => {
     const conn = enter({ conn: swarm.connect(2) });
     conn.receive(line({ tea: 1 }));
