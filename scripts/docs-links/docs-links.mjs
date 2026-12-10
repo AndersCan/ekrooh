@@ -8,6 +8,7 @@ export function localLinkTargets(source) {
   for (const match of source.matchAll(/\]\(([^)#]+\.mdx?)(?:#[^)]*)?\)/g)) {
     const target = match[1];
     if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
+    if (target.startsWith('//')) continue;
     targets.push(target);
   }
   return targets;
