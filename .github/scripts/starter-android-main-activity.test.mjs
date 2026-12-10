@@ -64,3 +64,12 @@ test('the restart waits for the old port to close and keeps the ETag until then'
   assert.ok(closed < etag && etag < restart);
   assert.match(watch, /continue\n\s+}\s*\n\s*etag = next\.etag/);
 });
+
+test('saved votes live where the OS does not clear them, and move over from cacheDir once', () => {
+  const onCreate = body('onCreate');
+  assert.match(onCreate, /storageDir = File\(noBackupFilesDir, "bare"\)/);
+  assert.match(
+    onCreate,
+    /legacyStorage\.copyRecursively\(storageDir, overwrite = true\)\s*\n\s*legacyStorage\.deleteRecursively\(\)/,
+  );
+});
