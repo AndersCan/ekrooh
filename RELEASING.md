@@ -137,8 +137,9 @@ To republish the same bare-kit version (a packaging fix), set the pin to
      no Gradle, JDK or npm. `.github/scripts/publish-maven.sh` checks the staged
      files, signs them with `gpg`, uploads them to GitHub Packages, then uploads the
      bundle to the Central Portal publisher API (`publishingType=AUTOMATIC`) and waits
-     until it is publishing. Every step skips a version that is already there, so a
-     failed run can be re-run.
+     until it is publishing. The GitHub step skips files already uploaded. The Central
+     step skips only once repo1.maven.org serves the POM. So before re-running after a
+     Central timeout, check the deployment in the Portal and wait for it or drop it.
    - **Android AAR**: `io.github.anderscan.ekrooh:bare-host` to Maven Central, plus
      GitHub Packages as a fallback (automatic `GITHUB_TOKEN`). Consumers need no
      credentials. The AAR holds only ekrooh code (about 40 KB). The Bare Kit runtime
