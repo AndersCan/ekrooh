@@ -259,6 +259,7 @@ export function createSyncWith<T>(
           }
           link.proven = true;
           recount(peer);
+          prune();
           if (selfLine !== undefined) conn.write(selfLine);
           console.log(
             `[sync] peer ${short} connected (${connected()} connected)`,
