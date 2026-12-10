@@ -327,7 +327,9 @@ All hosts: `ErrorCodes` in Kotlin and Swift match `core/messages`
 - No job holding a credential runs dependency install scripts. `publish-npm`
   first checks npm is at least 11.5.1 (trusted publishing needs it).
 - The dependency vuln scan (OSV-Scanner, `test.yml`) scans every npm lockfile
-  recursively. Maven is ignored (`.github/osv-scanner.toml`): the only Maven
+  recursively. The packages only the docs site (`apps/docs`) needs are left
+  out of the required scan: the site ships no runtime code. An advisory scan
+  of the full tree still reports them without failing the job. Maven is ignored (`.github/osv-scanner.toml`): the only Maven
   input is `gradle/verification-metadata.xml`, a hash list of Gradle
   build-tool jars that are not shipped; the AAR's runtime dependencies are
   tracked by Dependabot instead.
