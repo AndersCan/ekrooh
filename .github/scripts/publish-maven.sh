@@ -23,6 +23,10 @@
 #       GITHUB_TOKEN). Skips when the version is already there.
 #
 # Only bash, coreutils, gpg, zip, curl and jq are used (all on ubuntu-latest).
+#
+# The uploads and the status poll use `curl --retry 3` on purpose. That is a
+# network retry against the registries during a release, not a test retry: it
+# hides no flaky check, and a registry blip should not fail a release halfway.
 set -euo pipefail
 
 GROUP="io.github.anderscan.ekrooh"
