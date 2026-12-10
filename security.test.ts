@@ -51,6 +51,7 @@ function offendingLines(files: string[], pattern: RegExp): string[] {
 
 type Step = {
   name?: string;
+  'continue-on-error'?: boolean;
   uses?: string;
   run?: string;
   with?: Record<string, unknown>;
@@ -834,9 +835,33 @@ esac
       (w) => w.file === '.github/workflows/test.yml',
     )!;
     const steps = wf.jobs?.['dependency-scan']?.steps ?? [];
-    const osv = steps.find((st) =>
+    /** The required scan can fail the job; the advisory one before it also
+     * covers the docs site, which leaves the required scan only by the prune. */
+    const scans = steps.filter((st) =>
       st.uses?.startsWith('google/osv-scanner-action/'),
     );
+    const osv = scans.find(
+      (st) => st.name === 'OSV-Scanner (every npm lockfile)',
+    );
+    const pruneLine =
+      'node scripts/vuln-scan/lockfile-without.mjs package-lock.json apps/docs';
+    const prunes = steps.filter((st) =>
+      st.run?.includes('lockfile-without.mjs'),
+    );
+    expect({
+      required: osv !== undefined,
+      blocking: osv?.['continue-on-error'] === undefined,
+      prunes: prunes.map((st) => lines(st.run)),
+      pruneFirst:
+        osv !== undefined &&
+        prunes.length === 1 &&
+        steps.indexOf(prunes[0]) < steps.indexOf(osv),
+    }).toEqual({
+      required: true,
+      blocking: true,
+      prunes: [[pruneLine]],
+      pruneFirst: true,
+    });
     const scanArgs = osv?.with?.['scan-args'];
     const args = (typeof scanArgs === 'string' ? scanArgs : '')
       .split(/\s+/)
