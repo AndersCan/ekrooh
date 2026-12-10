@@ -76,6 +76,7 @@
     "prepare": "vp config"
   },
   "devDependencies": {
+    "@stryker-mutator/core": "9.6.1",
     "@types/node": "^26.2.0",
     "@vitest/coverage-v8": "5.1.1",
     "bare": "^1.28.0",
