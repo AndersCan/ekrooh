@@ -920,6 +920,18 @@ esac
       prunes: [[pruneLine]],
       pruneFirst: true,
     });
+    /** npm audit reads the same lockfile, so it must run after the prune too:
+     * a high advisory in a docs-only package must not fail the required job. */
+    const audit = steps.find((st) =>
+      st.run?.includes('npm audit --audit-level=high'),
+    );
+    expect({
+      audit: audit !== undefined,
+      afterPrune:
+        audit !== undefined &&
+        prunes.length === 1 &&
+        steps.indexOf(audit) > steps.indexOf(prunes[0]),
+    }).toEqual({ audit: true, afterPrune: true });
     const scanArgs = osv?.with?.['scan-args'];
     const args = (typeof scanArgs === 'string' ? scanArgs : '')
       .split(/\s+/)
