@@ -120,6 +120,9 @@ export function createSyncWith<T>(
   }
   let closed = false;
   let lastCheck = Date.now();
+  // Added to the wall clock so silence never runs backward after a step back.
+  let clockOffset = 0;
+  const clock = () => Date.now() + clockOffset;
 
   const fire = () => {
     for (const listener of [...listeners]) {
@@ -142,13 +145,13 @@ export function createSyncWith<T>(
     const link = peer.conns.get(conn);
     if (link === undefined) return;
     link.bytes = conn.rawBytesRead;
-    link.at = Date.now();
+    link.at = clock();
   }
 
   /** Returns whether the peer's counted state changed. */
   function recount(peer: Peer<T>): boolean {
     const before = peer.counted;
-    const now = Date.now();
+    const now = clock();
     peer.counted = [...peer.conns.values()].some(
       ({ at, proven }) => proven && now - at < SILENT_MS,
     );
@@ -211,7 +214,7 @@ export function createSyncWith<T>(
     conn.setKeepAlive(KEEP_ALIVE_MS);
     peer.conns.set(conn, {
       bytes: conn.rawBytesRead,
-      at: Date.now(),
+      at: clock(),
       proven: false,
     });
     // Our proof goes first; the value follows once theirs checks out.
@@ -308,11 +311,14 @@ export function createSyncWith<T>(
   joinTopic();
 
   const timer = setInterval(() => {
-    const now = Date.now();
-    const gap = now - lastCheck;
+    const wall = Date.now();
+    const gap = wall - lastCheck;
+    // A check always runs CHECK_MS after the last, so a shorter gap means the
+    // wall clock stepped back by the shortfall: move the clock forward to match.
+    if (gap < CHECK_MS) clockOffset += CHECK_MS - gap;
     // A negative gap means the wall clock stepped back: restart every silence.
     const late = gap < 0 || gap > CHECK_MS + LATE_MS;
-    lastCheck = now;
+    lastCheck = wall;
     let changed = false;
     for (const peer of peers.values()) {
       for (const [conn, { bytes }] of peer.conns) {
