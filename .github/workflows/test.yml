@@ -468,10 +468,6 @@ jobs:
       - name: Install dependencies (for audit)
         run: npm ci
 
-      - name: npm audit (high+)
-        # Fail closed on high-severity advisories in the npm lockfile.
-        run: npm audit --audit-level=high
-
       - name: OSV-Scanner, docs site included (advisory)
         # The docs site (apps/docs) ships no runtime code, so its build tools
         # (astro and what it pulls in) are reported here without failing the job.
@@ -488,6 +484,11 @@ jobs:
         # Drops the packages only apps/docs needs, on this throwaway checkout,
         # so the required scan below covers everything else that installs.
         run: node scripts/vuln-scan/lockfile-without.mjs package-lock.json apps/docs
+
+      - name: npm audit (high+)
+        # Fail closed on high-severity advisories in the npm lockfile. Runs
+        # after the prune above so docs-only packages cannot fail the job.
+        run: npm audit --audit-level=high
 
       - name: OSV-Scanner (every npm lockfile)
         # Scans every package-lock.json in the tree (--recursive). Maven is
