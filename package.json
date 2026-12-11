@@ -121,6 +121,8 @@
     }
   },
   "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+    "minimatch": "11.0.10",
+    "qs": "6.16.1"
   }
 }
