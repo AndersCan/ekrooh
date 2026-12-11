@@ -1254,4 +1254,32 @@ esac
       'cache-path:captures/',
     ]);
   });
+
+  it('the Playwright report artifact includes the consumer example report', () => {
+    const playwright = workflowFiles().find(
+      (file) => file.file === '.github/workflows/playwright.yml',
+    );
+    expect(playwright, 'playwright.yml is read').toBeDefined();
+    const steps: Step[] = [];
+    for (const job of Object.values(playwright?.wf.jobs ?? {})) {
+      for (const step of job.steps ?? []) steps.push(step);
+    }
+    const upload = steps.find(
+      (step) =>
+        step.uses?.startsWith('actions/upload-artifact@') &&
+        step.with?.name === 'playwright-report',
+    );
+    expect(upload, 'playwright-report upload step').toBeDefined();
+    const rawPath = upload?.with?.path;
+    const pathText = typeof rawPath === 'string' ? rawPath : '';
+    const paths: string[] = [];
+    for (const line of pathText.split('\n')) {
+      const trimmed = line.trim();
+      if (trimmed !== '') paths.push(trimmed);
+    }
+    expect(paths).toEqual([
+      'playwright-report/',
+      'examples/consumer-basic/playwright-report/',
+    ]);
+  });
 });
