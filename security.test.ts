@@ -430,6 +430,23 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect(bad).toEqual([]);
   });
 
+  it('deploy templates pin setup-node to the same SHA as the workflows', () => {
+    // Dependabot does not scan templates/deploy, so drift is caught here.
+    function setupNodePinsUnder(prefix: string): string[] {
+      const pins = new Set<string>();
+      for (const { where, step } of allSteps()) {
+        if (!where.startsWith(prefix)) continue;
+        if (step.uses?.startsWith('actions/setup-node@')) pins.add(step.uses);
+      }
+      return [...pins];
+    }
+    const workflowPins = setupNodePinsUnder('.github/workflows/');
+    const templatePins = setupNodePinsUnder('templates/deploy/');
+    expect(templatePins.length).toBeGreaterThan(0);
+    expect(workflowPins).toHaveLength(1);
+    expect(templatePins).toEqual(workflowPins);
+  });
+
   it('no workflow uses a privileged trigger (pull_request_target, workflow_run)', () => {
     const offenders: string[] = [];
     for (const { file, wf } of workflowFiles()) {
