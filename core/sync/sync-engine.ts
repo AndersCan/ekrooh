@@ -361,6 +361,7 @@ export function createSyncWith<T>(
           if (link.proven) conn.write(line);
         }
       }
+      fire();
       return ok(true);
     },
     values() {
