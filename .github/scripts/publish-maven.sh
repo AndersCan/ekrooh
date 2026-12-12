@@ -183,7 +183,9 @@ github() {
   fi
   # The POM goes last: once it exists the version resolves.
   local f
-  for f in $(cd "$out/repo/$dir" && ls | grep -v '\.pom') $(cd "$out/repo/$dir" && ls | grep '\.pom'); do
+  for f in $(cd "$out/repo/$dir" && ls | grep -v '\.pom') \
+    $(cd "$out/repo/$dir" && ls | grep '\.pom\.') \
+    $(cd "$out/repo/$dir" && ls | grep '\.pom$'); do
     # A run that died mid-way left some files behind: do not send them again.
     if curl -fsSI -H @"$hdr" "$GITHUB_REPO/$dir/$f" >/dev/null 2>&1; then
       echo "GitHub Packages: $f already there, skipping"
