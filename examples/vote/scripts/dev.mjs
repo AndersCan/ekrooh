@@ -268,7 +268,7 @@ async function shutdown() {
   if (restartTimer) clearTimeout(restartTimer);
   await stopBare();
   await worklet.dispose();
-  await server.close();
+  await server?.close();
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown());
