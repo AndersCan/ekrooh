@@ -4,7 +4,8 @@
  * the first by invite code, votes once on each (with the second's backend paused while the first votes) and passes only when both show
  * Tea (1), Coffee (1), Water (0). It then saves worklet/vote-plugin.ts (a vote
  * counts 2) and passes only when both pages reload, reconnect and show Tea (1),
- * Coffee (1), then Tea (3) after one click. CI runs it in the Starter / web job;
+ * Coffee (1), then Tea (3) after one click, then SIGKILLs B's Bare and needs
+ * page A to show "No other device yet" within 10 s. CI runs it in the Starter / web job;
  * by hand:
  * `node .github/scripts/starter-vote-journey.mjs <fresh starter copy>` after
  * `npm ci` at the repo root and in the copy. It reads the starter's visible
@@ -37,7 +38,9 @@ const PAUSED = 25;
 const PEER_LOST = 60;
 const CAUGHT_UP = 30;
 const WORKLET = 30;
-const OVERALL = 535; // the budgets above add up to 520 s
+// A killed device leaves the count after about 6 to 7 s of silence.
+const CLOSED = 10;
+const OVERALL = 545; // the budgets above add up to 530 s
 const KILL_GRACE_MS = 5000;
 const LOG_LINES = 60;
 
@@ -205,6 +208,17 @@ async function textOf(locator) {
   );
 }
 
+// Bare is the last child of the dev server (npm does not start it).
+function barePid(server) {
+  return Number(
+    execFileSync('pgrep', ['-P', String(server.child.pid)])
+      .toString()
+      .trim()
+      .split('\n')
+      .at(-1),
+  );
+}
+
 async function run() {
   const exitedFirst = () => servers.a.exited ?? servers.b.exited;
   begin('start', 'both dev servers to print "vote ready:"');
@@ -283,13 +297,7 @@ async function run() {
   // and votes, B resumes and must show the vote. Page B stays up; a browser
   // context's setOffline would leave the P2P link, which Bare owns, untouched.
   begin('offline vote', 'page B to show Tea (1) after its backend resumes');
-  const bare = Number(
-    execFileSync('pgrep', ['-P', String(servers.b.child.pid)])
-      .toString()
-      .trim()
-      .split('\n')
-      .at(-1),
-  );
+  const bare = barePid(servers.b);
   process.kill(bare, 'SIGSTOP');
   const pausedAt = Date.now();
   let wantedAfterResume;
@@ -400,6 +408,19 @@ async function run() {
     WORKLET,
   );
   if (!counted) return false;
+  passed();
+
+  // SIGKILL of Bare, not SIGTERM of the dev server: a graceful stop may close the socket.
+  begin(
+    'device closed',
+    'page A to show "No other device yet" within 10 s of B\'s backend being killed',
+  );
+  process.kill(barePid(servers.b), 'SIGKILL');
+  const closed = await until(
+    async () => (await status(pages.a)).includes('No other device yet'),
+    CLOSED,
+  );
+  if (!closed) return false;
   passed();
   return true;
 }
