@@ -24,7 +24,8 @@ ok() {
 OUT="$WORK/out"
 DIR="$OUT/repo/io/github/anderscan/ekrooh/bare-host/1.0.0"
 mkdir -p "$DIR" "$WORK/bin"
-for f in bare-host-1.0.0.aar bare-host-1.0.0.module bare-host-1.0.0.pom; do
+for f in bare-host-1.0.0.aar bare-host-1.0.0.module bare-host-1.0.0.pom \
+  bare-host-1.0.0.pom.asc bare-host-1.0.0.pom.md5 bare-host-1.0.0.pom.sha1; do
   echo "$f" >"$DIR/$f"
 done
 : >"$OUT/bundle.zip"
@@ -81,6 +82,12 @@ grep -q -- '--upload-file .*bare-host-1.0.0\.module' "$WORK/calls.log" ||
 grep -q -- '--upload-file .*bare-host-1.0.0\.pom' "$WORK/calls.log" ||
   fail "github re-run did not send bare-host-1.0.0.pom"
 ok "github re-run skipped the .aar and sent the .module and .pom"
+
+# The POM goes last: its signature and checksums must be sent before it.
+last_upload="$(grep -o -- '--upload-file [^ ]*' "$WORK/calls.log" | tail -n 1)"
+[ "$last_upload" = "--upload-file $DIR/bare-host-1.0.0.pom" ] ||
+  fail "github run sent '$last_upload' last, expected the .pom"
+ok "github uploads the .pom after its .asc, .md5 and .sha1"
 
 # Case 2: the Central poll never publishes; the timeout must name the deployment.
 ERR="$WORK/central.err"
