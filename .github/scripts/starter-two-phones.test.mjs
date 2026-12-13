@@ -67,6 +67,11 @@ test('the join runs once: no standing retry around it', () => {
   assert.ok(start > 0 && end > start, 'join loop found');
   const loop = source.slice(start, end);
   assert.equal(loop.match(/\bawait\b/g)?.length, 1);
+  // The one await must be the single Maestro run itself, not a helper that retries.
+  assert.match(
+    loop,
+    /await \(ios\s*\?\s*maestroIos\(serial, act, env\)\s*:\s*maestro\(serial, act, env\)\)/,
+  );
 });
 
 test('pickIphone takes the newest available iOS runtime and an iPhone type', () => {
