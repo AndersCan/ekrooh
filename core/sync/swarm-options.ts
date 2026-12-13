@@ -17,12 +17,10 @@ export interface SwarmOptionsInput {
 }
 
 /**
- * Hyperswarm options for one device: its key seed, at most 16 peers, and a DHT
- * port from 10000-59999 picked with `random`. Without a port every device
- * binds 49737. Two Android emulators on one computer share 10.0.2.15, so when
- * the second looks for the first on the LAN it can reach its own socket and
- * never connect; on a random port that address answers nobody and the
- * connection goes through the holepunch instead.
+ * Hyperswarm options for one device: key seed, at most 16 peers, and a DHT
+ * port from 10000-59999 picked with `random`. Two emulators on one computer
+ * share 10.0.2.15; a random port there answers nobody, so their connection
+ * uses the holepunch. The bound port can be up to four above the pick.
  */
 export function swarmOptions(
   seed: Buffer,
