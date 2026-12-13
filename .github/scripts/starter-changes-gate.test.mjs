@@ -165,6 +165,15 @@ test('a pull request that changes e2e/package.json runs the starter jobs', () =>
   );
 });
 
+test('a pull request that changes the Android main activity test runs the starter jobs', () => {
+  assert.equal(
+    runGate('pull_request', {
+      changed: ['.github/scripts/starter-android-main-activity.test.mjs'],
+    }),
+    'true',
+  );
+});
+
 test('a pull request that changes the root package.json runs the starter jobs', () => {
   assert.equal(runGate('pull_request', { changed: ['package.json'] }), 'true');
 });
