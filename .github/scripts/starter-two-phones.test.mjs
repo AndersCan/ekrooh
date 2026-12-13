@@ -60,6 +60,13 @@ test('a failed run keeps its screenshots and logs for the upload step', () => {
 
 test('the join runs once: no standing retry around it', () => {
   assert.doesNotMatch(source, /joinWithRetry|joinFailed/);
+  const start = source.indexOf(
+    'for (const [index, serial] of joiners.entries())',
+  );
+  const end = source.indexOf('lap(`${serial} ${act', start);
+  assert.ok(start > 0 && end > start, 'join loop found');
+  const loop = source.slice(start, end);
+  assert.equal(loop.match(/\bawait\b/g)?.length, 1);
 });
 
 test('pickIphone takes the newest available iOS runtime and an iPhone type', () => {
