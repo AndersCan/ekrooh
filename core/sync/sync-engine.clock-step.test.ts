@@ -137,3 +137,17 @@ describe('sync engine wall clock step back', () => {
     expect(sync.connected()).toBe(0);
   });
 });
+
+describe('sync engine value heard after a step back', () => {
+  it('keeps a value heard before the next check counted from its hear', async () => {
+    const conn = enter(swarm.connect(2));
+    await vi.advanceTimersByTimeAsync(4000);
+    vi.setSystemTime(Date.now() - 500);
+    await vi.advanceTimersByTimeAsync(500);
+    conn.receive(line({ tea: 1 }));
+    await vi.advanceTimersByTimeAsync(5500);
+    expect(sync.connected()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sync.connected()).toBe(0);
+  });
+});

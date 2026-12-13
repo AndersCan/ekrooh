@@ -123,6 +123,8 @@ export function createSyncWith<T>(
   // Added to the wall clock so silence never runs backward after a step back.
   let clockOffset = 0;
   const clock = () => Date.now() + clockOffset;
+  // The clock reading at the last check, to find values heard since then.
+  let lastCheckClock = clock();
 
   const fire = () => {
     for (const listener of [...listeners]) {
@@ -315,7 +317,15 @@ export function createSyncWith<T>(
     const gap = wall - lastCheck;
     // A check always runs CHECK_MS after the last, so a shorter gap means the
     // wall clock stepped back by the shortfall: move the clock forward to match.
-    if (gap < CHECK_MS) clockOffset += CHECK_MS - gap;
+    const step = Math.max(0, CHECK_MS - gap);
+    clockOffset += step;
+    // Values heard since the last check were stamped before this step.
+    for (const peer of peers.values()) {
+      for (const link of peer.conns.values()) {
+        if (link.at >= lastCheckClock) link.at += step;
+      }
+    }
+    lastCheckClock = clock();
     // A negative gap means the wall clock stepped back: restart every silence.
     const late = gap < 0 || gap > CHECK_MS + LATE_MS;
     lastCheck = wall;
