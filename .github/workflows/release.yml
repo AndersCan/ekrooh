@@ -64,7 +64,7 @@ jobs:
           fi
           # npm refuses prerelease versions without an explicit dist-tag:
           # beta/alpha/rc -> that identifier, stable -> latest.
-          DIST_TAG=$(node -e "const m=process.argv[1].match(/-([a-z]+)\./); process.stdout.write(m ? m[1] : 'latest')" "$VERSION")
+          DIST_TAG=$(node -e "const m=process.argv[1].match(/-([a-z]+)/); process.stdout.write(m ? m[1] : 'latest')" "$VERSION")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "dist_tag=$DIST_TAG" >> "$GITHUB_OUTPUT"
 
