@@ -72,7 +72,8 @@ export interface SwarmPort {
 
 /** One connection to a peer. Until the peer's room proof checks out, the
  * connection is neither counted nor sent a value. */
-type Link = { bytes: number; at: number; proven: boolean };
+// `heard` marks a stamp taken since the last check, so a step back cannot hide it.
+type Link = { bytes: number; at: number; proven: boolean; heard: boolean };
 
 type Peer<T> = {
   conns: Map<ConnPort, Link>;
@@ -146,6 +147,7 @@ export function createSyncWith<T>(
     if (link === undefined) return;
     link.bytes = conn.rawBytesRead;
     link.at = clock();
+    link.heard = true;
   }
 
   /** Returns whether the peer's counted state changed. */
@@ -216,6 +218,7 @@ export function createSyncWith<T>(
       bytes: conn.rawBytesRead,
       at: clock(),
       proven: false,
+      heard: true,
     });
     // Our proof goes first; the value follows once theirs checks out.
     conn.write(encodeProofLine(proofFor(conn, swarm.keyPair.publicKey)));
@@ -315,7 +318,15 @@ export function createSyncWith<T>(
     const gap = wall - lastCheck;
     // A check always runs CHECK_MS after the last, so a shorter gap means the
     // wall clock stepped back by the shortfall: move the clock forward to match.
-    if (gap < CHECK_MS) clockOffset += CHECK_MS - gap;
+    const step = Math.max(0, CHECK_MS - gap);
+    clockOffset += step;
+    // Values heard since the last check were stamped before this step.
+    for (const peer of peers.values()) {
+      for (const link of peer.conns.values()) {
+        if (link.heard) link.at += step;
+        link.heard = false;
+      }
+    }
     // A negative gap means the wall clock stepped back: restart every silence.
     const late = gap < 0 || gap > CHECK_MS + LATE_MS;
     lastCheck = wall;
@@ -361,6 +372,7 @@ export function createSyncWith<T>(
           if (link.proven) conn.write(line);
         }
       }
+      fire();
       return ok(true);
     },
     values() {
