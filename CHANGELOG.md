@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-13
+
 ### Fixed
 
 - Two Android emulators on one computer in the same room connect to each other. Each device's sync now binds a random DHT port instead of 49737 on all of them; on the shared emulator address 10.0.2.15 the second phone could reach its own socket and never connect to the first.
