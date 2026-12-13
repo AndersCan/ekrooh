@@ -24,9 +24,9 @@
 #
 # Only bash, coreutils, gpg, zip, curl and jq are used (all on ubuntu-latest).
 #
-# The uploads and the status poll use `curl --retry 3` on purpose. That is a
-# network retry against the registries during a release, not a test retry: it
-# hides no flaky check, and a registry blip should not fail a release halfway.
+# The uploads are not retried: a Central upload POST that reached the server
+# but lost its response would create a second deployment on a re-send. A failed
+# run is re-run by hand after checking the Central Portal (see the die message).
 set -euo pipefail
 
 GROUP="io.github.anderscan.ekrooh"
@@ -143,13 +143,13 @@ central() {
   hdr="$(auth_header_file "Authorization: Bearer $token")"
   # shellcheck disable=SC2064
   trap "rm -f '$hdr'" EXIT
-  id="$(curl -fsS --retry 3 -H @"$hdr" -F "bundle=@$out/bundle.zip" \
+  id="$(curl -fsS -H @"$hdr" -F "bundle=@$out/bundle.zip" \
     "$CENTRAL/upload?name=$a-$v&publishingType=AUTOMATIC")"
   [[ "$id" =~ ^[0-9a-fA-F-]+$ ]] || die "unexpected upload response: $id"
   echo "Central Portal deployment $id uploaded; waiting for it to publish"
   # Validation plus publishing usually takes a few minutes; allow 40.
   for _ in $(seq 1 160); do
-    body="$(curl -fsS --retry 3 -X POST -H @"$hdr" "$CENTRAL/status?id=$id")"
+    body="$(curl -fsS -X POST -H @"$hdr" "$CENTRAL/status?id=$id")"
     state="$(jq -r '.deploymentState' <<<"$body")"
     case "$state" in
       PUBLISHING | PUBLISHED)
@@ -191,7 +191,7 @@ github() {
       echo "GitHub Packages: $f already there, skipping"
       continue
     fi
-    curl -fsS --retry 3 -H @"$hdr" --upload-file "$out/repo/$dir/$f" "$GITHUB_REPO/$dir/$f" >/dev/null
+    curl -fsS -H @"$hdr" --upload-file "$out/repo/$dir/$f" "$GITHUB_REPO/$dir/$f" >/dev/null
     echo "GitHub Packages: uploaded $f"
   done
 }
