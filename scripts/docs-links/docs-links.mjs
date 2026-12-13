@@ -7,7 +7,7 @@ export function localLinkTargets(source) {
   const targets = [];
   // A `?query` or `#fragment` may follow the target, then a "title", 'title' or (title).
   const link =
-    /\]\(([^)#?\s]+\.mdx?)(?:[?#][^)\s]*)?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
+    /\]\(\s*([^)#?\s]+\.mdx?)(?:[?#][^)\s]*)?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
   for (const match of source.matchAll(link)) {
     const target = match[1];
     if (/^[a-z][a-z0-9+.-]*:/i.test(target)) continue;

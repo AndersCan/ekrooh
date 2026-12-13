@@ -16,3 +16,10 @@ it('keeps a link whose title is followed by whitespace before the closing paren'
     './missing.md',
   ]);
 });
+
+it('keeps a link whose target is preceded by whitespace after the opening paren', () => {
+  const page = ['[a]( ./missing.md)', '[b](  ./missing.mdx "Title")'].join(
+    '\n',
+  );
+  expect(localLinkTargets(page)).toEqual(['./missing.md', './missing.mdx']);
+});
