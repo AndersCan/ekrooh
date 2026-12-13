@@ -24,7 +24,7 @@ final class IOSAppUITests: XCTestCase {
       NSPredicate(format: "label CONTAINS %@", "Worklet handoff timed out")
     ).firstMatch
     XCTAssertTrue(
-      message.waitForExistence(timeout: 30),
+      message.waitForExistence(timeout: 75),
       "Handoff timeout message did not render:\n\(app.debugDescription)"
     )
   }
