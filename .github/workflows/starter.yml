@@ -385,6 +385,13 @@ jobs:
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
         run: node .github/scripts/starter-two-phones.mjs "$STARTER_DIR" --platform ios
 
+      - name: Show the app's sync and vote log
+        if: failure()
+        run: |
+          xcrun simctl spawn booted log show --last 60m --style compact \
+            --predicate 'subsystem == "com.example.vote" OR eventMessage CONTAINS "[sync]" OR eventMessage CONTAINS "[vote]"' \
+            | tail -120 || true
+
       - name: Upload the Maestro output
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
