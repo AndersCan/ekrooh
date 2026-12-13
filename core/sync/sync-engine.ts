@@ -72,7 +72,8 @@ export interface SwarmPort {
 
 /** One connection to a peer. Until the peer's room proof checks out, the
  * connection is neither counted nor sent a value. */
-type Link = { bytes: number; at: number; proven: boolean };
+// `heard` marks a stamp taken since the last check, so a step back cannot hide it.
+type Link = { bytes: number; at: number; proven: boolean; heard: boolean };
 
 type Peer<T> = {
   conns: Map<ConnPort, Link>;
@@ -123,8 +124,6 @@ export function createSyncWith<T>(
   // Added to the wall clock so silence never runs backward after a step back.
   let clockOffset = 0;
   const clock = () => Date.now() + clockOffset;
-  // The clock reading at the last check, to find values heard since then.
-  let lastCheckClock = clock();
 
   const fire = () => {
     for (const listener of [...listeners]) {
@@ -148,6 +147,7 @@ export function createSyncWith<T>(
     if (link === undefined) return;
     link.bytes = conn.rawBytesRead;
     link.at = clock();
+    link.heard = true;
   }
 
   /** Returns whether the peer's counted state changed. */
@@ -218,6 +218,7 @@ export function createSyncWith<T>(
       bytes: conn.rawBytesRead,
       at: clock(),
       proven: false,
+      heard: true,
     });
     // Our proof goes first; the value follows once theirs checks out.
     conn.write(encodeProofLine(proofFor(conn, swarm.keyPair.publicKey)));
@@ -322,10 +323,10 @@ export function createSyncWith<T>(
     // Values heard since the last check were stamped before this step.
     for (const peer of peers.values()) {
       for (const link of peer.conns.values()) {
-        if (link.at >= lastCheckClock) link.at += step;
+        if (link.heard) link.at += step;
+        link.heard = false;
       }
     }
-    lastCheckClock = clock();
     // A negative gap means the wall clock stepped back: restart every silence.
     const late = gap < 0 || gap > CHECK_MS + LATE_MS;
     lastCheck = wall;
