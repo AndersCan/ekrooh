@@ -302,6 +302,11 @@ export function createSyncWith<T>(
     });
     conn.on('close', () => {
       if (!peer.conns.delete(conn)) return;
+      if (peer.conns.size === 0) {
+        // Re-insert so the map runs in disconnect order; prune evicts earliest first.
+        peers.delete(id);
+        peers.set(id, peer);
+      }
       recount(peer);
       console.log(
         `[sync] peer ${short} disconnected (${connected()} connected)`,
