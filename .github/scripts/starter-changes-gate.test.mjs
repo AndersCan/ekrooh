@@ -46,6 +46,23 @@ function triggerSection(event) {
   return section;
 }
 
+/**
+ * The entries under one trigger's `paths:` key. `paths-ignore:` entries are left out.
+ * @param {string} event
+ * @returns {string}
+ */
+function triggerPaths(event) {
+  const lines = triggerSection(event).split('\n');
+  const start = lines.indexOf('    paths:');
+  assert.notEqual(start, -1, `${event}: no paths key`);
+  const entries = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^ {4}\S/.test(line)) break;
+    entries.push(line);
+  }
+  return entries.join('\n');
+}
+
 const gitEnv = {
   ...process.env,
   GIT_AUTHOR_NAME: 'fixture',
@@ -184,7 +201,7 @@ test('runGate removes its fixture directory', () => {
 
 test('push and pull_request triggers both list e2e/package.json', () => {
   for (const event of ['push', 'pull_request']) {
-    assert.match(triggerSection(event), /^ {6}- e2e\/package\.json$/m, event);
+    assert.match(triggerPaths(event), /^ {6}- e2e\/package\.json$/m, event);
   }
 });
 
