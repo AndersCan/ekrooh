@@ -931,7 +931,9 @@ esac
         audit !== undefined &&
         prunes.length === 1 &&
         steps.indexOf(audit) > steps.indexOf(prunes[0]),
-    }).toEqual({ audit: true, afterPrune: true });
+      /** The audit gate fails closed, so it must not be continue-on-error. */
+      auditBlocking: audit?.['continue-on-error'] === undefined,
+    }).toEqual({ audit: true, afterPrune: true, auditBlocking: true });
     const scanArgs = osv?.with?.['scan-args'];
     const args = (typeof scanArgs === 'string' ? scanArgs : '')
       .split(/\s+/)
