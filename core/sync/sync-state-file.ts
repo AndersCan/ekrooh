@@ -1,9 +1,9 @@
-import fs from 'bare-fs';
 import path from 'bare-path';
 import crypto from 'bare-crypto';
 import { err, ok } from '../messages/errors';
 import type { CoreError, Either } from '../messages/types';
 import { createInviteCode } from './invite';
+import type { SyncFiles } from './sync-files';
 
 export type SyncState = { version: 1; seed: string; room: string };
 
@@ -19,22 +19,30 @@ function freshState(): SyncState {
   };
 }
 
-function readRaw(file: string): { found: boolean; text: string } {
+function readRaw(
+  file: string,
+  files: SyncFiles,
+): { found: boolean; text: string } {
   try {
-    return { found: true, text: fs.readFileSync(file, 'utf8') as string };
+    return { found: true, text: files.readText(file) };
   } catch {
     return { found: false, text: '' };
   }
+}
+
+export interface LoadSyncStateOptions {
+  files: SyncFiles;
 }
 
 /** Reads (or creates) the device's sync identity and room. Without a storage
  * directory, or when it is unwritable, the state lives in memory. */
 export function loadSyncState(
   storage: string | undefined,
+  options: LoadSyncStateOptions,
 ): Either<CoreError, SyncState> {
   if (storage === undefined || storage === '') return ok(freshState());
   const file = path.join(storage, FILE_NAME);
-  const raw = readRaw(file);
+  const raw = readRaw(file, options.files);
   if (raw.found) {
     let parsed: unknown;
     try {
@@ -71,24 +79,29 @@ export function loadSyncState(
     );
   }
   const state = freshState();
-  saveSyncState(storage, state);
+  saveSyncState(storage, { state, files: options.files });
   return ok(state);
 }
 
 let warnedWrite = false;
 
+export interface SaveSyncStateOptions {
+  state: SyncState;
+  files: SyncFiles;
+}
+
 /** Writes the state through a tmp file + rename. Returns false (after one
  * warning) when the write fails; callers carry on in memory. */
 export function saveSyncState(
   storage: string | undefined,
-  state: SyncState,
+  options: SaveSyncStateOptions,
 ): boolean {
   if (storage === undefined || storage === '') return false;
   const file = path.join(storage, FILE_NAME);
   const tmp = `${file}.tmp`;
   try {
-    fs.writeFileSync(tmp, JSON.stringify(state));
-    fs.renameSync(tmp, file);
+    options.files.writeText(tmp, { text: JSON.stringify(options.state) });
+    options.files.rename(tmp, { destination: file });
     return true;
   } catch {
     if (!warnedWrite) {
