@@ -15,7 +15,7 @@ const PATTERNS: ReadonlyArray<{ what: string; test: RegExp }> = [
   { what: 'homedir()', test: /homedir\(/ },
   {
     what: 'child_process import',
-    test: /from\s+['"](?:node:)?child_process['"]/,
+    test: /(?:from\s+|import\(\s*)['"](?:node:)?child_process['"]/,
   },
   { what: 'bare-subprocess', test: /bare-subprocess/ },
 ];

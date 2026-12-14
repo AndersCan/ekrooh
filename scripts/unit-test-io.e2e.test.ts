@@ -7,9 +7,6 @@ import { findUnitTestIo } from './unit-test-io';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Its own titles and expected values quote the scanned patterns. */
-const SELF_TEST_FILE = 'scripts/unit-test-io.test.ts';
-
 describe('unit tests do no real disk or process I/O', () => {
   it('finds no unit test that writes files or spawns processes', () => {
     const listed = execFileSync(
@@ -21,8 +18,6 @@ describe('unit tests do no real disk or process I/O', () => {
     const findings = findUnitTestIo(files, {
       readText: (file) => fs.readFileSync(path.join(ROOT, file), 'utf8'),
     });
-    expect(
-      findings.filter((line) => !line.startsWith(`${SELF_TEST_FILE}:`)),
-    ).toEqual([]);
+    expect(findings).toEqual([]);
   });
 });

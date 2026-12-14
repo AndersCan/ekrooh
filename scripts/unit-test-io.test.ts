@@ -9,6 +9,7 @@ const MKDTEMP_CALL = ['mk', 'dtemp'].join('');
 const TMPDIR_CALL = ['tmp', 'dir('].join('');
 const HOMEDIR_CALL = ['home', 'dir('].join('');
 const CHILD_PROCESS_IMPORT = ['from ', "'node:child", "_process'"].join('');
+const BARE_CHILD_PROCESS = ['child', '_process'].join('');
 const BARE_SUBPROCESS = ['bare-', 'subprocess'].join('');
 
 function fakeReader(files: Record<string, string>) {
@@ -42,16 +43,20 @@ describe('findUnitTestIo', () => {
     ]);
   });
 
-  it('flags a child_process import, with or without the node: prefix', () => {
+  it('flags a static or dynamic child_process import, with or without the node: prefix', () => {
     const readText = fakeReader({
       'a/x.test.ts': `import { execFileSync } ${CHILD_PROCESS_IMPORT};`,
-      'b/y.test.ts': `import { spawn } from 'child_process';`,
+      'b/y.test.ts': `import { spawn } from '${BARE_CHILD_PROCESS}';`,
+      'c/z.test.ts': `const run = await import('node:${BARE_CHILD_PROCESS}');`,
     });
     expect(
-      findUnitTestIo(['a/x.test.ts', 'b/y.test.ts'], { readText }),
+      findUnitTestIo(['a/x.test.ts', 'b/y.test.ts', 'c/z.test.ts'], {
+        readText,
+      }),
     ).toEqual([
       'a/x.test.ts: child_process import',
       'b/y.test.ts: child_process import',
+      'c/z.test.ts: child_process import',
     ]);
   });
 
