@@ -55,7 +55,7 @@ under `spm`. It only changes when bare-kit is bumped, which is why its URL may
 name an older ekrooh tag (bare-kit v2.5.5 is hosted on the `v0.6.0` release).
 Never delete the release that hosts it: SwiftPM consumers of every tag that
 names it would stop resolving. The checksum pins the bytes; the `ios` CI job
-pins the contents: `.github/scripts/verify-spm-binary.mjs` fails unless the zip
+pins the contents: `.github/scripts/verify-spm-binary.ts` fails unless the zip
 unpacks to exactly the SHA-256-verified upstream `ios/BareKit.xcframework`.
 
 Android works the same way. `bare-host` depends on

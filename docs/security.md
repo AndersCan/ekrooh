@@ -339,7 +339,7 @@ All hosts: `ErrorCodes` in Kotlin and Swift match `core/messages`
   entries, re-checked after extraction, and swapped in wholesale. The SwiftPM
   `BareKit.xcframework.zip` pinned in `Package.swift` must match the lockfile,
   and the `ios` CI job checks its contents are the verified prebuild
-  (`.github/scripts/verify-spm-binary.mjs`).
+  (`.github/scripts/verify-spm-binary.ts`).
 - `CODEOWNERS` covers workflows, the prebuild fetcher and lockfile,
   `Package.swift`, the security tests and docs, the Gradle builds and the
   deploy templates. Required checks keep their names and report on every PR
