@@ -57,6 +57,7 @@ describe('fetch-prebuilds archive checks', () => {
     }
     function fakeIo(tree: FakeTree) {
       const reads: string[] = [];
+      const stats: string[] = [];
       function nodeAt(target: string): FakeNode {
         let node: FakeNode = tree;
         for (const segment of path.relative(DIR, target).split(path.sep)) {
@@ -70,13 +71,14 @@ describe('fetch-prebuilds archive checks', () => {
         return typeof node === 'string' ? [] : Object.keys(node);
       }
       function lstat(target: string) {
+        stats.push(target);
         const node = nodeAt(target);
         return {
           isSymbolicLink: () => node === 'link',
           isDirectory: () => typeof node === 'object',
         };
       }
-      return { reads, readdir, lstat };
+      return { reads, stats, readdir, lstat };
     }
 
     it('reports nothing when there are no symlinks', () => {
@@ -95,6 +97,17 @@ describe('fetch-prebuilds archive checks', () => {
       const io = fakeIo({ ios: { dirlink: 'link' } });
       expect(mod.findSymlinks(DIR, io)).toEqual([path.join('ios', 'dirlink')]);
       expect(io.reads).toEqual([DIR, path.join(DIR, 'ios')]);
+    });
+
+    it('passes absolute paths under dir to both handlers', () => {
+      const io = fakeIo({ ios: { sub: { file: 'file', escape: 'link' } } });
+      mod.findSymlinks(DIR, io);
+      const ios = path.join(DIR, 'ios');
+      const sub = path.join(ios, 'sub');
+      expect({ reads: io.reads, stats: io.stats }).toEqual({
+        reads: [DIR, ios, sub],
+        stats: [ios, sub, path.join(sub, 'file'), path.join(sub, 'escape')],
+      });
     });
   });
 
