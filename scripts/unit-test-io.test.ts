@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vite-plus/test';
+import { findUnitTestIo, isUnitTestFile } from './unit-test-io';
+
+/**
+ * The pattern words are assembled with join so this file does not flag
+ * itself when the guard scans the repo.
+ */
+const MKDTEMP_CALL = ['mk', 'dtemp'].join('');
+const TMPDIR_CALL = ['tmp', 'dir('].join('');
+const HOMEDIR_CALL = ['home', 'dir('].join('');
+const CHILD_PROCESS_IMPORT = ['from ', "'node:child", "_process'"].join('');
+const BARE_SUBPROCESS = ['bare-', 'subprocess'].join('');
+
+function fakeReader(files: Record<string, string>) {
+  const store = new Map(Object.entries(files));
+  return (path: string): string => {
+    const text = store.get(path);
+    if (text === undefined) throw new Error(`no fake file ${path}`);
+    return text;
+  };
+}
+
+describe('findUnitTestIo', () => {
+  it('flags mkdtemp in a unit test', () => {
+    const readText = fakeReader({ 'a/x.test.ts': `fs.${MKDTEMP_CALL}(p)` });
+    expect(findUnitTestIo(['a/x.test.ts'], { readText })).toEqual([
+      'a/x.test.ts: mkdtemp',
+    ]);
+  });
+
+  it('flags tmpdir() in a unit test', () => {
+    const readText = fakeReader({ 'a/x.test.mjs': `os.${TMPDIR_CALL})` });
+    expect(findUnitTestIo(['a/x.test.mjs'], { readText })).toEqual([
+      'a/x.test.mjs: tmpdir()',
+    ]);
+  });
+
+  it('flags homedir() in a unit test', () => {
+    const readText = fakeReader({ 'a/x.test.js': `os.${HOMEDIR_CALL})` });
+    expect(findUnitTestIo(['a/x.test.js'], { readText })).toEqual([
+      'a/x.test.js: homedir()',
+    ]);
+  });
+
+  it('flags a child_process import, with or without the node: prefix', () => {
+    const readText = fakeReader({
+      'a/x.test.ts': `import { execFileSync } ${CHILD_PROCESS_IMPORT};`,
+      'b/y.test.ts': `import { spawn } from 'child_process';`,
+    });
+    expect(
+      findUnitTestIo(['a/x.test.ts', 'b/y.test.ts'], { readText }),
+    ).toEqual([
+      'a/x.test.ts: child_process import',
+      'b/y.test.ts: child_process import',
+    ]);
+  });
+
+  it('flags bare-subprocess', () => {
+    const readText = fakeReader({
+      'a/x.test.ts': `import run from '${BARE_SUBPROCESS}';`,
+    });
+    expect(findUnitTestIo(['a/x.test.ts'], { readText })).toEqual([
+      `a/x.test.ts: bare-subprocess`,
+    ]);
+  });
+
+  it('skips e2e test files and files under an e2e folder', () => {
+    const readText = fakeReader({
+      'a/x.e2e.test.ts': `fs.${MKDTEMP_CALL}(p)`,
+      'e2e/y.test.ts': `fs.${MKDTEMP_CALL}(p)`,
+      'pkg/e2e/z.test.mjs': `os.${TMPDIR_CALL})`,
+    });
+    expect(
+      findUnitTestIo(
+        ['a/x.e2e.test.ts', 'e2e/y.test.ts', 'pkg/e2e/z.test.mjs'],
+        { readText },
+      ),
+    ).toEqual([]);
+  });
+
+  it('ignores files that are not unit test files', () => {
+    const readText = fakeReader({ 'a/x.ts': `fs.${MKDTEMP_CALL}(p)` });
+    expect(findUnitTestIo(['a/x.ts'], { readText })).toEqual([]);
+  });
+
+  it('gives an empty list for a clean unit test', () => {
+    const readText = fakeReader({
+      'a/x.test.ts': `import { it } from 'vite-plus/test';\nit('adds', () => {});`,
+    });
+    expect(findUnitTestIo(['a/x.test.ts'], { readText })).toEqual([]);
+  });
+
+  it('returns findings sorted and reports every pattern in one file', () => {
+    const readText = fakeReader({
+      'b/x.test.ts': `${BARE_SUBPROCESS} ${HOMEDIR_CALL})`,
+      'a/x.test.ts': `fs.${MKDTEMP_CALL}(p)`,
+    });
+    expect(
+      findUnitTestIo(['b/x.test.ts', 'a/x.test.ts'], { readText }),
+    ).toEqual([
+      'a/x.test.ts: mkdtemp',
+      'b/x.test.ts: bare-subprocess',
+      'b/x.test.ts: homedir()',
+    ]);
+  });
+
+  it('isUnitTestFile matches only plain unit test paths', () => {
+    expect(isUnitTestFile('core/a.test.ts')).toBe(true);
+    expect(isUnitTestFile('core/a.test.mjs')).toBe(true);
+    expect(isUnitTestFile('core/a.e2e.test.ts')).toBe(false);
+    expect(isUnitTestFile('e2e/a.test.ts')).toBe(false);
+  });
+});
