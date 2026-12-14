@@ -136,9 +136,7 @@ esac
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
-});
 
-describe('security invariants (docs/security.md)', () => {
   it('a rename from code to Markdown is not docs-only', () => {
     /**
      * `git diff` detects renames by default and lists only the new path;

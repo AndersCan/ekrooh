@@ -17,7 +17,7 @@ checklist; this skill is the procedure.
 ## 2. Run the mechanical checks first
 
 ```sh
-npm run build:pkg && vp test security.test.ts
+npm run build:pkg && vp test security.test.ts security.e2e.test.ts
 npm audit --omit=dev
 ```
 
