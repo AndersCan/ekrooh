@@ -10,7 +10,7 @@ import {
   buildApiSnapshot,
   chunkExportMap,
   normalizeDeclaration,
-} from './scripts/api-snapshot.mjs';
+} from './scripts/api-snapshot.ts';
 
 // The `./runtime` public surface is a worklet module that imports bare-*;
 // map them to Node equivalents so the export-names snapshot can load it.

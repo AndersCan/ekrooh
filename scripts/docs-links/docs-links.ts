@@ -3,8 +3,8 @@
  * file, without any `?query`, `#fragment` or link title. A target with a scheme (`https:`, `mailto:`)
  * or a protocol-relative one (`//host/...`) is not a local file.
  */
-export function localLinkTargets(source) {
-  const targets = [];
+export function localLinkTargets(source: string): string[] {
+  const targets: string[] = [];
   // A `?query` or `#fragment` may follow the target, then a "title", 'title' or (title).
   const link =
     /\]\(\s*([^)#?\s]+\.mdx?)(?:[?#][^)\s]*)?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;

@@ -40,7 +40,7 @@ import {
 } from 'node:fs';
 import { join, relative, dirname } from 'node:path';
 import { createRequire } from 'node:module';
-import { localLinkTargets } from './docs-links/docs-links.mjs';
+import { localLinkTargets } from './docs-links/docs-links.ts';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
@@ -49,16 +49,20 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const DOCS_DIR = join(ROOT, 'apps/docs/src/content/docs');
 const ASTRO_CONFIG = join(ROOT, 'apps/docs/astro.config.mjs');
 
-const pkg = require(join(ROOT, 'package.json'));
+interface PackageJson {
+  exports?: Record<string, unknown>;
+}
+
+const pkg: PackageJson = require(join(ROOT, 'package.json'));
 
 let failures = 0;
 
-function fail(message) {
+function fail(message: string): void {
   failures++;
   console.error(`  ✗ ${message}`);
 }
 
-function walkFiles(dir) {
+function walkFiles(dir: string): string[] {
   const out = [];
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
@@ -68,12 +72,12 @@ function walkFiles(dir) {
   return out;
 }
 
-function read(file) {
+function read(file: string): string {
   return readFileSync(file, 'utf8');
 }
 
-function extractSlugs(configSource) {
-  const slugs = new Set();
+function extractSlugs(configSource: string): Set<string> {
+  const slugs = new Set<string>();
   for (const m of configSource.matchAll(/slug:\s*["']([^"']+)["']/g)) {
     slugs.add(m[1]);
   }
@@ -108,7 +112,7 @@ for (const page of pages) {
 }
 if (checked === 0) fail('no sidebar slugs found in astro.config.mjs');
 
-function statSafe(file) {
+function statSafe(file: string): boolean {
   try {
     return statSync(file).isFile();
   } catch {
@@ -119,14 +123,14 @@ function statSafe(file) {
 // ── Gate B: API truth ─────────────────────────────────────────────────────
 console.log('Gate B — API truth');
 
-const exportsMap = pkg.exports;
-if (typeof exportsMap !== 'object' || exportsMap === null) {
+const exportsMap: Record<string, unknown> = pkg.exports ?? {};
+if (typeof pkg.exports !== 'object' || pkg.exports === null) {
   fail('package.json has no exports map');
   process.exit(failures > 0 ? 1 : 0);
 }
 
 /** Resolve a subpath's built type declaration (.d.mts) from the exports map. */
-function declFileFor(subpath) {
+function declFileFor(subpath: string) {
   const value = exportsMap[subpath];
   if (typeof value !== 'string' || !value.startsWith('./dist/')) return null;
   const withExt = value.replace(/\.mjs$/, '.d.mts');
@@ -139,9 +143,9 @@ function declFileFor(subpath) {
  * lists plus inline `export declare function X` / `export interface X` forms
  * (TypeScript 7 emits the latter instead of one trailing export list).
  */
-function extractDeclExports(file) {
+function extractDeclExports(file: string): Set<string> {
   const source = read(file);
-  const names = new Set();
+  const names = new Set<string>();
   for (const m of source.matchAll(
     /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:function|const|let|var|class|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)/gm,
   )) {
@@ -211,10 +215,16 @@ console.log('Gate C — ts snippets type-check');
 const SKIP_MARKER = /\{\/\*\s*docs-check:\s*skip\s*\*\/\}/;
 const FENCE_OPEN = /^(\s*)```ts\s*$/;
 
+interface TsBlock {
+  line: number;
+  code: string;
+  skip: boolean;
+}
+
 /** The ```ts blocks of a page: `{ line, code, skip }`, where `line` is the
  * 1-based page line of the first code line. Indentation (a block nested in a
  * list item) is stripped. */
-function tsBlocks(source) {
+function tsBlocks(source: string): TsBlock[] {
   const lines = source.split('\n');
   const blocks = [];
   for (let i = 0; i < lines.length; i++) {
@@ -247,7 +257,7 @@ const PRELUDE = 'export {};\n';
 const PRELUDE_LINES = 1;
 
 /** `@ekrooh/bare/*` → built declarations, straight from the exports map. */
-const paths = {};
+const paths: Record<string, string[]> = {};
 let distMissing = false;
 for (const key of Object.keys(exportsMap)) {
   if (key === './package.json') continue;
@@ -261,7 +271,7 @@ for (const key of Object.keys(exportsMap)) {
   paths[specifier] = [join(ROOT, decl)];
 }
 
-const snippets = new Map(); // snippet file -> { page, line }
+const snippets = new Map<string, { page: string; line: number }>(); // snippet file -> { page, line }
 let skipped = 0;
 rmSync(SNIPPET_DIR, { recursive: true, force: true });
 mkdirSync(SNIPPET_DIR, { recursive: true });
@@ -348,7 +358,7 @@ console.log('Gate D — retired / non-existent APIs');
 
 /** APIs that do not exist (or no longer exist) but that docs have shown.
  * Extend this when a review finds another one. */
-const DENYLIST = [
+const DENYLIST: [RegExp, string][] = [
   [
     /\btransport\.invoke\(/,
     'MessageTransport has no invoke(); use a PluginBus (`bus.invoke`)',
@@ -387,7 +397,7 @@ const DENYLIST = [
 // `?token=` is only allowed where a page explains that it does not exist.
 const NEGATION = /\b(no|never|removed|not)\b/i;
 
-function readmes(dir) {
+function readmes(dir: string): string[] {
   const out = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
