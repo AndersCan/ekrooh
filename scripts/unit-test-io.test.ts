@@ -22,24 +22,24 @@ function fakeReader(files: Record<string, string>) {
 }
 
 describe('findUnitTestIo', () => {
-  it('flags mkdtemp in a unit test', () => {
+  it('flags a new temp folder in a unit test', () => {
     const readText = fakeReader({ 'a/x.test.ts': `fs.${MKDTEMP_CALL}(p)` });
     expect(findUnitTestIo(['a/x.test.ts'], { readText })).toEqual([
-      'a/x.test.ts: mkdtemp',
+      'a/x.test.ts: temp folder',
     ]);
   });
 
-  it('flags tmpdir() in a unit test', () => {
+  it('flags the temp dir in a unit test', () => {
     const readText = fakeReader({ 'a/x.test.mjs': `os.${TMPDIR_CALL})` });
     expect(findUnitTestIo(['a/x.test.mjs'], { readText })).toEqual([
-      'a/x.test.mjs: tmpdir()',
+      'a/x.test.mjs: temp dir',
     ]);
   });
 
-  it('flags homedir() in a unit test', () => {
+  it('flags the home dir in a unit test', () => {
     const readText = fakeReader({ 'a/x.test.js': `os.${HOMEDIR_CALL})` });
     expect(findUnitTestIo(['a/x.test.js'], { readText })).toEqual([
-      'a/x.test.js: homedir()',
+      'a/x.test.js: home dir',
     ]);
   });
 
@@ -60,12 +60,12 @@ describe('findUnitTestIo', () => {
     ]);
   });
 
-  it('flags bare-subprocess', () => {
+  it('flags a bare subprocess import', () => {
     const readText = fakeReader({
       'a/x.test.ts': `import run from '${BARE_SUBPROCESS}';`,
     });
     expect(findUnitTestIo(['a/x.test.ts'], { readText })).toEqual([
-      `a/x.test.ts: bare-subprocess`,
+      `a/x.test.ts: bare subprocess`,
     ]);
   });
 
@@ -109,9 +109,9 @@ describe('findUnitTestIo', () => {
     expect(
       findUnitTestIo(['b/x.test.ts', 'a/x.test.ts'], { readText }),
     ).toEqual([
-      'a/x.test.ts: mkdtemp',
-      'b/x.test.ts: bare-subprocess',
-      'b/x.test.ts: homedir()',
+      'a/x.test.ts: temp folder',
+      'b/x.test.ts: bare subprocess',
+      'b/x.test.ts: home dir',
     ]);
   });
 

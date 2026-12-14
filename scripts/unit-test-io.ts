@@ -10,14 +10,14 @@ const E2E_FILE = /\.e2e\.test\.(ts|mjs|js)$/;
 const E2E_FOLDER = /(^|\/)e2e\//;
 
 const PATTERNS: ReadonlyArray<{ what: string; test: RegExp }> = [
-  { what: 'mkdtemp', test: /mkdtemp/ },
-  { what: 'tmpdir()', test: /tmpdir\(/ },
-  { what: 'homedir()', test: /homedir\(/ },
+  { what: 'temp folder', test: /mkdtemp/ },
+  { what: 'temp dir', test: /tmpdir\(/ },
+  { what: 'home dir', test: /homedir\(/ },
   {
     what: 'child_process import',
     test: /(?:from\s+|import\(\s*)['"](?:node:)?child_process['"]/,
   },
-  { what: 'bare-subprocess', test: /bare-subprocess/ },
+  { what: 'bare subprocess', test: /bare-subprocess/ },
 ];
 
 /** True for a unit test file: `.test.ts/mjs/js`, not e2e, not under `e2e/`. */
