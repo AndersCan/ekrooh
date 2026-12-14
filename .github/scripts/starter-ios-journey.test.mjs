@@ -14,7 +14,9 @@ const workflow = fs.readFileSync(
 );
 
 // The ios job's text, up to the next job key under `jobs:`.
-const match = workflow.match(/\n {2}ios:\n([\s\S]*?)(?=\n {2}[a-z][\w-]*:\n|$)/);
+const match = workflow.match(
+  /\n {2}ios:\n([\s\S]*?)(?=\n {2}[a-z][\w-]*:\n|$)/,
+);
 const job = match ? match[1] : '';
 
 test('the ios job is present', () => {
