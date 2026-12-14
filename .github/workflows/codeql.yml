@@ -79,9 +79,24 @@ jobs:
         if: matrix.language == 'kotlin'
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
+      # Maven Central answers 429 to a cold runner now and then, which fails
+      # configuration before any compile. Retry only that failure, twice, with
+      # a growing pause; every other failure stops the job on the first try.
       - name: Build Kotlin host for analysis (kotlin)
         if: matrix.language == 'kotlin'
-        run: ./gradlew --no-daemon :bare-host:compileDebugKotlin
+        run: |
+          set -o pipefail
+          log="${RUNNER_TEMP}/kotlin-build.log"
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :bare-host:compileDebugKotlin 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -q "Too Many Requests" "$log"; then
+              exit 1
+            fi
+            echo "Maven Central rate-limited the build (attempt $attempt); retrying in $((attempt * 60))s"
+            sleep $((attempt * 60))
+          done
 
       - name: Autobuild (javascript-typescript)
         if: matrix.language == 'javascript-typescript'
