@@ -7,7 +7,7 @@
 # Trust boundaries, named explicitly so a future narrowing of the default
 # above cannot silently drop them.
 /.github/                       @AndersCan
-/scripts/fetch-prebuilds.mjs    @AndersCan
+/scripts/fetch-prebuilds.ts     @AndersCan
 /scripts/prebuilds.lock.json    @AndersCan
 /Package.swift                  @AndersCan
 /security.test.ts               @AndersCan

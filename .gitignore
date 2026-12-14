@@ -43,7 +43,7 @@ ios/Package.resolved
 Package.resolved
 *.xcframework.zip
 
-# iOS reference app generated inputs (see scripts/build-ios-app.mjs)
+# iOS reference app generated inputs (see scripts/build-ios-app.ts)
 examples/ios-app/addons/
 examples/ios-app/Resources/
 
@@ -99,13 +99,13 @@ examples/android-app/src/main/assets/index.html
 examples/android-app/src/main/assets/assets/main-*.js
 examples/android-app/src/main/assets/assets/main-*.css
 
-# Bundled smoke test (scripts/smoke-loopback.mjs, run under the bare runtime)
+# Bundled smoke test (scripts/smoke-loopback.ts, run under the bare runtime)
 scripts/smoke-loopback.gen.mjs
 
 # Astro build cache (apps/docs)
 apps/docs/.astro/
 
-# Desktop reference app generated inputs (see scripts/build-desktop-app.mjs)
+# Desktop reference app generated inputs (see scripts/build-desktop-app.ts)
 core/desktop.core.gen.js
 examples/desktop-app/.zig-cache/
 examples/desktop-app/zig-pkg/

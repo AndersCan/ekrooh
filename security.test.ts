@@ -813,9 +813,9 @@ describe('CI and release invariants (docs/security.md §6)', () => {
       (st) => st.name === 'OSV-Scanner (every npm lockfile)',
     );
     const pruneLine =
-      'node scripts/vuln-scan/lockfile-without.mjs package-lock.json apps/docs';
+      'node scripts/vuln-scan/lockfile-without.ts package-lock.json apps/docs';
     const prunes = steps.filter((st) =>
-      st.run?.includes('lockfile-without.mjs'),
+      st.run?.includes('lockfile-without.ts'),
     );
     expect({
       required: osv !== undefined,
@@ -1012,7 +1012,7 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     for (const p of [
       '/.github/',
       '/scripts/prebuilds.lock.json',
-      '/scripts/fetch-prebuilds.mjs',
+      '/scripts/fetch-prebuilds.ts',
       '/security.test.ts',
       '/Package.swift',
       '/docs/security.md',
@@ -1039,7 +1039,7 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     }
     // One source of truth: the script hardcodes no version or repo.
     const script = fs.readFileSync(
-      path.join(ROOT, 'scripts/fetch-prebuilds.mjs'),
+      path.join(ROOT, 'scripts/fetch-prebuilds.ts'),
       'utf8',
     );
     expect(script).not.toContain(lock.version);

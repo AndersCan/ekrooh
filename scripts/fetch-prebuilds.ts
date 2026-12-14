@@ -4,8 +4,8 @@
  * (gitignored).
  *
  * Usage:
- *   node scripts/fetch-prebuilds.mjs            # version pinned in the lockfile
- *   node scripts/fetch-prebuilds.mjs <version>  # must equal the lockfile version
+ *   node scripts/fetch-prebuilds.ts            # version pinned in the lockfile
+ *   node scripts/fetch-prebuilds.ts <version>  # must equal the lockfile version
  *
  * Needs only Node built-ins and `unzip`, and no token: the asset is fetched
  * from the public release download URL (so CI runs it with no credential),
@@ -42,8 +42,15 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(scriptDir);
 const lockPath = path.join(scriptDir, 'prebuilds.lock.json');
 
+interface VerifySha256Options {
+  name: string;
+  expected: string | undefined;
+  actual: string;
+}
+
 /** Throw unless `expected` is a real SHA-256 equal to `actual`. */
-export function verifySha256(name, expected, actual) {
+export function verifySha256(options: VerifySha256Options) {
+  const { name, expected, actual } = options;
   if (!expected || !/^[0-9a-f]{64}$/i.test(expected)) {
     throw new Error(
       `${name} has no real SHA-256 in prebuilds.lock.json ` +
@@ -63,7 +70,7 @@ export function verifySha256(name, expected, actual) {
 }
 
 /** Throw on any archive entry name that could land outside the target dir. */
-export function checkEntryNames(names) {
+export function checkEntryNames(names: string[]) {
   for (const name of names) {
     const segments = name.split('/');
     if (
@@ -81,7 +88,7 @@ export function checkEntryNames(names) {
  * Entry names that `zipinfo` (`unzip -Z`) lists as symlinks. A symlink entry
  * followed by a file "inside" it is how a zip writes outside its target dir.
  */
-export function symlinkEntries(zipinfoListing) {
+export function symlinkEntries(zipinfoListing: string) {
   return zipinfoListing
     .split('\n')
     .filter((line) => /^l[rwxsStT-]{9}\s/.test(line))
@@ -89,13 +96,21 @@ export function symlinkEntries(zipinfoListing) {
 }
 
 /** Real directory listing; the default `readdir` for `findSymlinks`. */
-export function unsafeReaddir(dir) {
+export function unsafeReaddir(dir: string) {
   return readdirSync(dir);
 }
 
 /** Real lstat; the default `lstat` for `findSymlinks`. */
-export function unsafeLstat(file) {
+export function unsafeLstat(file: string) {
   return lstatSync(file);
+}
+
+interface FindSymlinksOptions {
+  readdir?: (dir: string) => string[];
+  lstat?: (file: string) => {
+    isSymbolicLink(): boolean;
+    isDirectory(): boolean;
+  };
 }
 
 /**
@@ -108,14 +123,14 @@ export function unsafeLstat(file) {
  * }} [options] injectable filesystem reads; default to the real ones
  * @returns {string[]}
  */
-export function findSymlinks(dir, options = {}) {
+export function findSymlinks(dir: string, options: FindSymlinksOptions = {}) {
   const readdir = options.readdir ?? unsafeReaddir;
   const lstat = options.lstat ?? unsafeLstat;
-  const out = [];
+  const out: string[] = [];
   walk('');
   return out;
 
-  function walk(rel) {
+  function walk(rel: string) {
     for (const entry of readdir(path.join(dir, rel))) {
       const child = path.join(rel, entry);
       const stat = lstat(path.join(dir, child));
@@ -127,22 +142,34 @@ export function findSymlinks(dir, options = {}) {
 
 const RETRY_DELAYS_MS = [2000, 5000, 10000];
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function wait(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
+
+interface FetchBytesOptions {
+  headers: Record<string, string>;
+  fetchImpl: typeof fetch;
+  sleep: (ms: number) => Promise<void>;
+  log: (message: string) => void;
+}
 
 /** GET `url` as bytes; retries network errors and 5xx/429 answers. */
-async function fetchBytes(url, headers, { fetchImpl, sleep, log }) {
-  let lastError;
+async function fetchBytes(url: string, options: FetchBytesOptions) {
+  const { headers, fetchImpl, sleep, log } = options;
+  let lastError: Error | undefined;
   for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
     if (attempt > 0) {
       const ms = RETRY_DELAYS_MS[attempt - 1];
-      log(`  ${lastError.message}; retrying in ${ms / 1000} s`);
+      const seconds = ms / 1000;
+      log(`  ${lastError?.message}; retrying in ${seconds} s`);
       await sleep(ms);
     }
     let res;
     try {
       res = await fetchImpl(url, { headers });
     } catch (err) {
-      lastError = new Error(`GET ${url} -> ${err.message}`);
+      const reason = err instanceof Error ? err.message : String(err);
+      lastError = new Error(`GET ${url} -> ${reason}`);
       continue;
     }
     if (res.ok) return Buffer.from(await res.arrayBuffer());
@@ -152,6 +179,20 @@ async function fetchBytes(url, headers, { fetchImpl, sleep, log }) {
   throw lastError;
 }
 
+interface DownloadAssetOptions {
+  repo: string;
+  version: string;
+  assetName: string;
+  fetchImpl?: typeof fetch;
+  sleep?: (ms: number) => Promise<void>;
+  log?: (message: string) => void;
+}
+
+interface GithubAsset {
+  name: string;
+  url?: string;
+}
+
 /**
  * Download a release asset. The public download URL is tried first; if it
  * keeps failing (github.com release downloads sometimes 504 from CI runners
@@ -159,38 +200,42 @@ async function fetchBytes(url, headers, { fetchImpl, sleep, log }) {
  * REST API instead. Either way the caller checks the SHA-256 pinned in
  * the lockfile, so the source does not change what is trusted.
  */
-export async function downloadAsset({
-  repo,
-  version,
-  assetName,
-  fetchImpl = fetch,
-  sleep = wait,
-  log = console.log,
-}) {
+export async function downloadAsset(options: DownloadAssetOptions) {
+  const {
+    repo,
+    version,
+    assetName,
+    fetchImpl = fetch,
+    sleep = wait,
+    log = console.log,
+  } = options;
   const io = { fetchImpl, sleep, log };
   const url = `https://github.com/${repo}/releases/download/${version}/${assetName}`;
   log(`Fetching ${url} ...`);
-  let directError;
+  let directError: Error;
   try {
-    return await fetchBytes(url, {}, io);
+    return await fetchBytes(url, { ...io, headers: {} });
   } catch (err) {
-    directError = err;
+    directError = err instanceof Error ? err : new Error(String(err));
   }
   const api = `https://api.github.com/repos/${repo}/releases/tags/${version}`;
   log(`${directError.message}; trying the GitHub API (${api}) ...`);
   const json = { Accept: 'application/vnd.github+json' };
-  const release = JSON.parse(
-    (await fetchBytes(api, json, io)).toString('utf8'),
+  const release: { assets?: GithubAsset[] } = JSON.parse(
+    (await fetchBytes(api, { ...io, headers: json })).toString('utf8'),
   );
   const asset = (release.assets ?? []).find((a) => a.name === assetName);
   if (!asset || typeof asset.url !== 'string') {
     throw new Error(`Release ${version} of ${repo} has no asset ${assetName}`);
   }
-  return fetchBytes(asset.url, { Accept: 'application/octet-stream' }, io);
+  return fetchBytes(asset.url, {
+    ...io,
+    headers: { Accept: 'application/octet-stream' },
+  });
 }
 
 /** Top-level directories named by `extract` patterns (`android/*` → android). */
-export function extractRoots(patterns) {
+export function extractRoots(patterns: string[]) {
   const roots = patterns.map((p) => p.split('/')[0]);
   for (const r of roots) {
     if (!r || r === '.' || r === '..' || r.includes('*')) {
@@ -200,14 +245,26 @@ export function extractRoots(patterns) {
   return [...new Set(roots)];
 }
 
+interface LockArtifact {
+  sha256?: string;
+  extract?: string[];
+}
+
+interface PrebuildsLock {
+  repo: string;
+  version: string;
+  artifacts?: Record<string, LockArtifact>;
+}
+
 async function main() {
-  let lock;
+  let lock: PrebuildsLock;
   try {
     lock = JSON.parse(readFileSync(lockPath, 'utf8'));
   } catch (err) {
-    throw new Error(
-      `prebuilds.lock.json missing or unreadable: ${err.message}`,
-    );
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`prebuilds.lock.json missing or unreadable: ${reason}`, {
+      cause: err,
+    });
   }
   const version = process.argv[2] ?? lock.version;
   if (lock.version !== version) {
@@ -245,7 +302,11 @@ async function main() {
 
       // Verify integrity before looking inside (fail closed).
       const actual = createHash('sha256').update(bytes).digest('hex');
-      verifySha256(`${assetName} (${version})`, entry.sha256, actual);
+      verifySha256({
+        name: `${assetName} (${version})`,
+        expected: entry.sha256,
+        actual,
+      });
       console.log(`Verified SHA-256 of ${assetName}: ${actual}`);
 
       const names = execFileSync('unzip', ['-Z1', archive], {

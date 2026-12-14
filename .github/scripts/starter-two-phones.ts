@@ -2,7 +2,7 @@
 /**
  * Two phones vote in sync: follows Start here's commands in order on a fresh
  * starter copy, with two Android emulators on this machine, and times every step.
- * `node .github/scripts/starter-two-phones.mjs <fresh starter copy> [--platform android|ios] [--topology H|P]`
+ * `node .github/scripts/starter-two-phones.ts <fresh starter copy> [--platform android|ios] [--topology H|P]`
  *   H (default): both phones join the browser page's room (Start here's paste step).
  *   P: phone B joins phone A's room, no browser (Android only).
  * --platform ios runs one iPhone Simulator on a Mac plus the vote page in Chromium as the
@@ -17,11 +17,19 @@
  * Set WALK_GET_SECONDS to the seconds the degit or cp step took.
  */
 import { spawn, spawnSync } from 'node:child_process';
+import type {
+  ChildProcess,
+  ChildProcessByStdio,
+  SpawnOptions,
+  SpawnSyncReturns,
+} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import readline from 'node:readline';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Browser, BrowserType, Page } from '@playwright/test';
+import type { Readable } from 'node:stream';
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -53,28 +61,85 @@ const SERIALS = ['emulator-5554', 'emulator-5556'];
 const IMAGE = 'system-images;android-35;default;x86_64';
 const APP = 'com.example.vote';
 
+interface SimulatorRuntime {
+  identifier: string;
+  version: string;
+  isAvailable: boolean;
+}
+
+interface SimulatorDevice {
+  name: string;
+  udid: string;
+  isAvailable: boolean;
+}
+
+interface SimulatorList {
+  runtimes: SimulatorRuntime[];
+  devicetypes: { identifier: string; name: string }[];
+  devices: Record<string, SimulatorDevice[]>;
+}
+
+// One step of the walk, as printed and as written to the summary table.
+interface Step {
+  n: number;
+  name: string;
+  kind: string;
+  wanted: string;
+}
+
+interface Row {
+  n: number;
+  name: string;
+  s: number;
+  kind: string;
+}
+
+// A started child process: its output lines and its exit code, signal or error.
+interface RunState {
+  child: ChildProcessByStdio<ChildProcess['stdin'], Readable, Readable>;
+  lines: string[];
+  exit: string | ChildProcess['exitCode'];
+  ready?: boolean;
+}
+
+interface CdpTarget {
+  webSocketDebuggerUrl?: string;
+}
+
+interface MaestroResult {
+  ok: boolean;
+  lines: string[];
+}
+
 // The newest available iOS runtime and the first iPhone device type, from `xcrun simctl list --json`.
-function pickIphone(list) {
+function pickIphone(list: SimulatorList) {
   const runtime = list.runtimes
     .filter((r) => r.isAvailable && r.identifier.includes('.iOS-'))
     .sort((a, b) =>
       b.version.localeCompare(a.version, undefined, { numeric: true }),
     )[0];
   const deviceType = list.devicetypes.find((d) => d.name.startsWith('iPhone'));
+  if (!deviceType) throw new Error('no iPhone device type in simctl list');
   return { deviceType: deviceType.identifier, runtime: runtime.identifier };
 }
 
 // One available iPhone Simulator the image already ships on a runtime, a base model before Pro (which includes Pro Max) and Air:
 // two Simulators ran the 3-core, 7 GB Mac out of memory.
-function installedIphone(list, runtime) {
-  const large = (d) => /Pro|Air/.test(d.name);
-  const phones = (list.devices[runtime] ?? []).filter(
+interface InstalledIphoneOptions {
+  runtime: string;
+}
+
+function installedIphone(list: SimulatorList, options: InstalledIphoneOptions) {
+  function large(device: SimulatorDevice) {
+    return /Pro|Air/.test(device.name);
+  }
+  const phones = (list.devices[options.runtime] ?? []).filter(
     (d) => d.isAvailable && d.name.startsWith('iPhone'),
   );
   return [...phones.filter((d) => !large(d)), ...phones.filter(large)][0];
 }
 
-function usage(message) {
+function usage(message: string): never {
   console.error(message);
   process.exit(2);
 }
@@ -92,7 +157,7 @@ if (
   !['android', 'ios'].includes(platform)
 ) {
   usage(
-    'usage: node .github/scripts/starter-two-phones.mjs <starter-dir> [--platform android|ios] [--topology H|P]',
+    'usage: node .github/scripts/starter-two-phones.ts <starter-dir> [--platform android|ios] [--topology H|P]',
   );
 }
 if (ios && topology === 'P') {
@@ -108,10 +173,11 @@ if (fs.existsSync(path.join(dir, '.dev-storage'))) {
     `${dir}/.dev-storage exists: the walk needs fresh devices; use a fresh copy of the starter`,
   );
 }
-const onPath = (name) =>
-  (process.env.PATH ?? '')
+function onPath(name: string) {
+  return (process.env.PATH ?? '')
     .split(path.delimiter)
     .some((entry) => entry && fs.existsSync(path.join(entry, name)));
+}
 if (!onPath('maestro')) usage('maestro not found: install Maestro 2.12.1');
 let emulatorBin = '';
 if (!ios) {
@@ -134,20 +200,20 @@ process.env.PLAYWRIGHT_BROWSERS_PATH ||= path.join(
   root,
   '.playwright-browsers',
 );
-let chromium;
+let chromium: BrowserType | undefined;
 try {
   ({ chromium } = await import('@playwright/test'));
 } catch {
   usage('Playwright not found: run npm ci at the repo root');
 }
-let browser;
+let browser: Browser;
 try {
   browser = await chromium.launch();
 } catch {
   usage('Chromium not installed: run npm run playwright:install');
 }
 
-const rows = [];
+const rows: Row[] = [];
 const getSeconds = Number(process.env.WALK_GET_SECONDS);
 if (Number.isFinite(getSeconds) && getSeconds > 0) {
   rows.push({
@@ -160,10 +226,16 @@ if (Number.isFinite(getSeconds) && getSeconds > 0) {
 }
 const startedAt = Date.now();
 let stepStart = Date.now();
-let current = { n: 0, name: 'start', wanted: '' };
+let current: Step = { n: 0, name: 'start', kind: '', wanted: '' };
 
-function begin(n, name, kind, wanted) {
-  current = { n, name, kind, wanted };
+interface BeginOptions {
+  name: string;
+  kind: string;
+  wanted: string;
+}
+
+function begin(step: number, options: BeginOptions) {
+  current = { n: step, ...options };
   stepStart = Date.now();
 }
 
@@ -173,21 +245,39 @@ function done() {
   console.log(`step ${current.n} ${current.name}: ${s} s (${current.kind})`);
 }
 
-const tail = (lines, count) => lines.slice(-count).join('\n');
-
-function lineBuffer(stream, lines) {
-  readline.createInterface({ input: stream }).on('line', (l) => lines.push(l));
+interface TailOptions {
+  count: number;
 }
 
-function run(command, commandArgs, options = {}) {
-  const lines = [];
+function tail(lines: string[], options: TailOptions) {
+  const kept = lines.slice(-options.count);
+  return kept.join('\n');
+}
+
+interface LineBufferOptions {
+  lines: string[];
+}
+
+function lineBuffer(stream: Readable, options: LineBufferOptions) {
+  readline
+    .createInterface({ input: stream })
+    .on('line', (l) => options.lines.push(l));
+}
+
+interface RunOptions extends Omit<SpawnOptions, 'stdio'> {
+  args: string[];
+}
+
+function run(command: string, options: RunOptions): RunState {
+  const { args: commandArgs, ...spawnOptions } = options;
+  const lines: string[] = [];
   const child = spawn(command, commandArgs, {
     stdio: ['ignore', 'pipe', 'pipe'],
-    ...options,
+    ...spawnOptions,
   });
-  const state = { child, lines, exit: null };
-  lineBuffer(child.stdout, lines);
-  lineBuffer(child.stderr, lines);
+  const state: RunState = { child, lines, exit: null };
+  lineBuffer(child.stdout, { lines });
+  lineBuffer(child.stderr, { lines });
   child.on('exit', (code, signal) => {
     state.exit = code ?? signal;
   });
@@ -200,7 +290,12 @@ function run(command, commandArgs, options = {}) {
 
 // Playwright's connectOverCDP refuses Android WebView (no Browser context
 // management), so talk to the page's debug socket directly.
-function evaluateOverCdp(url, expression) {
+interface EvaluateOverCdpOptions {
+  expression: string;
+}
+
+function evaluateOverCdp(url: string, options: EvaluateOverCdpOptions) {
+  const { expression } = options;
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url);
     const timer = setTimeout(() => {
@@ -229,7 +324,15 @@ function evaluateOverCdp(url, expression) {
   });
 }
 
-async function until(check, budget) {
+interface UntilOptions {
+  budget: number;
+}
+
+async function until(
+  check: () => boolean | Promise<boolean>,
+  options: UntilOptions,
+) {
+  const { budget } = options;
   const deadline = Date.now() + budget * 1000;
   while (Date.now() < deadline) {
     if (await check()) return true;
@@ -239,7 +342,7 @@ async function until(check, budget) {
   return false;
 }
 
-async function stop(child) {
+async function stop(child: ChildProcess) {
   if (child.exitCode !== null || child.signalCode) return;
   const exited = new Promise((resolve) => child.once('exit', resolve));
   child.kill('SIGTERM');
@@ -250,8 +353,14 @@ async function stop(child) {
 }
 
 // Runs a command to completion inside the current step's budget.
-async function finish(state, budget, what) {
-  const ok = await until(() => state.exit !== null, budget);
+interface FinishOptions {
+  budget: number;
+  what: string;
+}
+
+async function finish(state: RunState, options: FinishOptions) {
+  const { budget, what } = options;
+  const ok = await until(() => state.exit !== null, { budget });
   if (!ok) {
     await stop(state.child);
     current.wanted = `${what} (not done in ${budget} s)`;
@@ -266,19 +375,26 @@ async function finish(state, budget, what) {
 
 // Maestro leaves the xcodebuild that hosts its iOS driver running when it gives up on
 // "driver not ready in time", and that one kills the next attempt's driver mid-flow.
-async function stopIosDriver(udid) {
+async function stopIosDriver(udid: string) {
   const pattern = `xcodebuild.*${udid}`;
   spawnSync('pkill', ['-f', pattern]);
   spawnSync('xcrun', ['simctl', 'terminate', udid, DRIVER_ID]);
   // pkill does not wait: the old xcodebuild must be gone before the new driver starts.
-  await until(
-    () => spawnSync('pgrep', ['-f', pattern]).status !== 0,
-    DRIVER_EXIT,
-  );
+  await until(() => spawnSync('pgrep', ['-f', pattern]).status !== 0, {
+    budget: DRIVER_EXIT,
+  });
 }
 
 // What a hung launch leaves in the log: its own output and the state of the two Simulators.
-function launchDump(udid, launchLines, listed, udids, load) {
+interface LaunchDumpOptions {
+  launchLines: string[];
+  listed: SpawnSyncReturns<string>;
+  udids: string[];
+  load?: string[];
+}
+
+function launchDump(udid: string, options: LaunchDumpOptions) {
+  const { launchLines, listed, udids, load } = options;
   return [
     `--- launch on ${udid} ---`,
     ...launchLines,
@@ -293,24 +409,26 @@ function launchDump(udid, launchLines, listed, udids, load) {
   ];
 }
 
-const simctl = (...rest) =>
-  spawnSync('xcrun', ['simctl', ...rest], { encoding: 'utf8' });
+function simctl(...rest: string[]) {
+  return spawnSync('xcrun', ['simctl', ...rest], { encoding: 'utf8' });
+}
 
 // A walk that failed before the emulators booted still reports through adb;
 // without a limit one call to a missing device holds the job until its timeout.
 const ADB_LIMIT_MS = 30_000;
-const adb = (serial, ...rest) =>
-  spawnSync('adb', ['-s', serial, ...rest], {
+function adb(serial: string, ...rest: string[]) {
+  return spawnSync('adb', ['-s', serial, ...rest], {
     encoding: 'utf8',
     timeout: ADB_LIMIT_MS,
   });
+}
 
-const emulators = [];
+const emulators: RunState[] = [];
 // Simulator UDIDs, filled by step 5 on iOS.
-const udids = [];
-let server = null;
-const maestroLines = [];
-const notes = [];
+const udids: string[] = [];
+let server: RunState | undefined;
+const maestroLines: string[] = [];
+const notes: string[] = [];
 const debugOutput = path.join(
   process.env.RUNNER_TEMP || os.tmpdir(),
   'maestro-debug',
@@ -319,7 +437,13 @@ const debugOutput = path.join(
 // Prints how long each Maestro command took, from one run's debug folder.
 // Reads only; the folder stays for the upload step of a failed job.
 // Returns the sum of the command durations in ms (0 without a timing file).
-function logCommandTimes(folder, serial, act) {
+interface LogCommandTimesOptions {
+  serial: string;
+  act: string;
+}
+
+function logCommandTimes(folder: string, options: LogCommandTimesOptions) {
+  const { serial, act } = options;
   let sum = 0;
   try {
     const files = fs
@@ -328,7 +452,8 @@ function logCommandTimes(folder, serial, act) {
       .filter((f) => fs.existsSync(f));
     for (const file of files) {
       for (const entry of JSON.parse(fs.readFileSync(file, 'utf8'))) {
-        const body = Object.values(entry.command ?? {})[0] ?? {};
+        const body: { label?: string } =
+          Object.values(entry.command ?? {})[0] ?? {};
         const ms = entry.metadata?.duration;
         if (body.label && ms !== undefined) {
           console.log(`    ${act} ${serial} ${body.label}: ${ms} ms`);
@@ -345,41 +470,59 @@ function logCommandTimes(folder, serial, act) {
 let maestroRuns = 0;
 // Ms the Maestro runs spent outside their commands (driver start-up): the robot's wait, not the developer's.
 let harnessMs = 0;
-async function maestro(serial, act, env = {}) {
+interface MaestroOptions {
+  act: string;
+  env?: Record<string, string>;
+}
+
+async function maestro(
+  serial: string,
+  options: MaestroOptions,
+): Promise<MaestroResult> {
+  const { act, env = {} } = options;
   const flags = Object.entries({ ACT: act, ...env }).flatMap(([k, v]) => [
     '-e',
     `${k}=${v}`,
   ]);
   const folder = path.join(debugOutput, serial, `${++maestroRuns}-${act}`);
   const runStart = Date.now();
-  const state = run('maestro', [
-    '--device',
-    serial,
-    'test',
-    '--debug-output',
-    folder,
-    '--flatten-debug-output',
-    ...flags,
-    path.join(root, '.github/scripts/starter-two-phones.yaml'),
-  ]);
-  const ok = await finish(
-    state,
-    ios ? VOTE_IOS : VOTE,
-    `maestro ${act} on ${serial}`,
-  );
+  const state = run('maestro', {
+    args: [
+      '--device',
+      serial,
+      'test',
+      '--debug-output',
+      folder,
+      '--flatten-debug-output',
+      ...flags,
+      path.join(root, '.github/scripts/starter-two-phones.yaml'),
+    ],
+  });
+  const ok = await finish(state, {
+    budget: ios ? VOTE_IOS : VOTE,
+    what: `maestro ${act} on ${serial}`,
+  });
   maestroLines.push(`--- ${act} on ${serial} ---`, ...state.lines);
-  const commandsMs = logCommandTimes(folder, serial, act);
-  harnessMs = addHarness(harnessMs, Date.now() - runStart, commandsMs);
+  const commandsMs = logCommandTimes(folder, { serial, act });
+  harnessMs = addHarness({
+    total: harnessMs,
+    runMs: Date.now() - runStart,
+    commandsMs,
+  });
   return { ok, lines: state.lines };
 }
 
 // iOS: no two Maestro runs overlap, and a leftover driver of either Simulator is stopped first.
 // A run whose driver never came up has not started its flow, so it gets one more try.
-async function maestroIos(udid, act, env = {}) {
-  let result = { ok: false, lines: [] };
+async function maestroIos(
+  udid: string,
+  options: MaestroOptions,
+): Promise<MaestroResult> {
+  const { act, env = {} } = options;
+  let result: MaestroResult = { ok: false, lines: [] };
   for (let attempt = 1; attempt <= DRIVER_ATTEMPTS; attempt++) {
     for (const id of udids) await stopIosDriver(id);
-    result = await maestro(udid, act, env);
+    result = await maestro(udid, { act, env });
     if (
       result.ok ||
       !result.lines.some((l) => l.includes('driver not ready in time'))
@@ -390,10 +533,10 @@ async function maestroIos(udid, act, env = {}) {
 }
 
 // Boots one Simulator and logs how long its bootstatus took.
-function startBoot(udid) {
+function startBoot(udid: string): RunState {
   const bootStart = Date.now();
   simctl('boot', udid);
-  const state = run('xcrun', ['simctl', 'bootstatus', udid, '-b']);
+  const state = run('xcrun', { args: ['simctl', 'bootstatus', udid, '-b'] });
   state.child.once('exit', () =>
     console.log(
       `  boot ${udid}: ${Math.round((Date.now() - bootStart) / 1000)} s`,
@@ -402,19 +545,29 @@ function startBoot(udid) {
   return state;
 }
 
-async function walk() {
-  begin(1, 'npm install', 'doc', 'npm install to finish');
-  if (!(await finish(run('npm', ['ci'], { cwd: dir }), INSTALL, 'npm install')))
+async function walk(): Promise<boolean> {
+  if (!dir) usage('usage: starter-dir is missing');
+  begin(1, {
+    name: 'npm install',
+    kind: 'doc',
+    wanted: 'npm install to finish',
+  });
+  if (
+    !(await finish(run('npm', { args: ['ci'], cwd: dir }), {
+      budget: INSTALL,
+      what: 'npm install',
+    }))
+  )
     return false;
   done();
 
   // Start Here tells a developer to open the Simulator before syncing: boot now, step 5 waits for what is left.
-  const booting = [];
+  const booting: RunState[] = [];
   if (ios) {
     // Boot the iPhone Simulators the runner image ships instead of creating new ones.
-    const listing = JSON.parse(simctl('list', '--json').stdout);
+    const listing: SimulatorList = JSON.parse(simctl('list', '--json').stdout);
     const picked = pickIphone(listing);
-    const installed = installedIphone(listing, picked.runtime);
+    const installed = installedIphone(listing, { runtime: picked.runtime });
     if (!installed) {
       current.wanted = `an installed iPhone Simulator on ${picked.runtime}`;
       return false;
@@ -424,26 +577,35 @@ async function walk() {
     booting.push(...udids.map(startBoot));
   }
 
-  begin(2, 'npm run sync', 'doc', 'npm run sync to finish');
+  begin(2, {
+    name: 'npm run sync',
+    kind: 'doc',
+    wanted: 'npm run sync to finish',
+  });
   if (
-    !(await finish(
-      run('npm', ['run', 'sync'], { cwd: dir }),
-      ios ? BOOT_IOS : SYNC,
-      'npm run sync',
-    ))
+    !(await finish(run('npm', { args: ['run', 'sync'], cwd: dir }), {
+      budget: ios ? BOOT_IOS : SYNC,
+      what: 'npm run sync',
+    }))
   )
     return false;
   done();
 
-  begin(3, 'npm run dev', 'doc', 'the dev server to print "vote ready:"');
+  begin(3, {
+    name: 'npm run dev',
+    kind: 'doc',
+    wanted: 'the dev server to print "vote ready:"',
+  });
   // Runs the dev script directly: npm does not pass SIGTERM on to it.
-  server = run('node', ['scripts/dev.mjs'], { cwd: dir });
+  server = run('node', { args: ['scripts/dev.mjs'], cwd: dir });
   server.ready = false;
   readline.createInterface({ input: server.child.stdout }).on('line', (l) => {
-    if (l.includes('vote ready:')) server.ready = true;
+    if (l.includes('vote ready:') && server) server.ready = true;
   });
   if (
-    !(await until(() => server.ready || server.exit !== null, READY)) ||
+    !(await until(() => server?.ready || server?.exit !== null, {
+      budget: READY,
+    })) ||
     server.exit !== null
   )
     return false;
@@ -451,16 +613,14 @@ async function walk() {
 
   const scratch = process.env.RUNNER_TEMP || os.tmpdir();
   if (ios) {
-    begin(
-      4,
-      'xcodebuild (Xcode package download + Run build)',
-      'stand-in',
-      'xcodebuild to finish',
-    );
+    begin(4, {
+      name: 'xcodebuild (Xcode package download + Run build)',
+      kind: 'stand-in',
+      wanted: 'xcodebuild to finish',
+    });
     // Fresh derived-data and package folders: the BareHost package download counts, as the Gradle cache being off does on Android.
-    const build = run(
-      'xcodebuild',
-      [
+    const build = run('xcodebuild', {
+      args: [
         '-project',
         'ios/Vote.xcodeproj',
         '-scheme',
@@ -476,22 +636,26 @@ async function walk() {
         'CODE_SIGNING_ALLOWED=NO',
         'build',
       ],
-      { cwd: dir },
-    );
-    if (!(await finish(build, BUILD, 'xcodebuild'))) {
+      cwd: dir,
+    });
+    if (!(await finish(build, { budget: BUILD, what: 'xcodebuild' }))) {
       maestroLines.push('--- xcodebuild ---', ...build.lines);
       return false;
     }
     done();
 
-    begin(
-      5,
-      'Simulator boot, started before sync (Xcode device menu)',
-      'stand-in',
-      'the Simulator to finish booting',
-    );
+    begin(5, {
+      name: 'Simulator boot, started before sync (Xcode device menu)',
+      kind: 'stand-in',
+      wanted: 'the Simulator to finish booting',
+    });
     for (const [index, state] of booting.entries())
-      if (!(await finish(state, BOOT_IOS, `bootstatus ${udids[index]}`)))
+      if (
+        !(await finish(state, {
+          budget: BOOT_IOS,
+          what: `bootstatus ${udids[index]}`,
+        }))
+      )
         return false;
     // The first keyboard shows a slide-to-type intro sheet that covers the page and stalls Maestro's typing.
     for (const udid of udids)
@@ -511,28 +675,37 @@ async function walk() {
         );
     done();
 
-    begin(
-      6,
-      'install and open the app on the Simulator (Run)',
-      'stand-in',
-      'the app to install and open on the Simulator',
-    );
+    begin(6, {
+      name: 'install and open the app on the Simulator (Run)',
+      kind: 'stand-in',
+      wanted: 'the app to install and open on the Simulator',
+    });
     const app = path.join(
       scratch,
       'vote-build/Build/Products/Debug-iphonesimulator/Vote.app',
     );
     for (const udid of udids) {
       const installStart = Date.now();
-      const install = run('xcrun', ['simctl', 'install', udid, app]);
-      if (!(await finish(install, INSTALL_IOS, `install on ${udid}`)))
+      const install = run('xcrun', { args: ['simctl', 'install', udid, app] });
+      if (
+        !(await finish(install, {
+          budget: INSTALL_IOS,
+          what: `install on ${udid}`,
+        }))
+      )
         return false;
       console.log(
         `  install ${udid}: ${Math.round((Date.now() - installStart) / 1000)} s`,
       );
       const launchStart = Date.now();
       // Run also opens the app; opening it here lets the page settle while the walk goes on.
-      const launch = run('xcrun', ['simctl', 'launch', udid, APP]);
-      if (!(await finish(launch, INSTALL_IOS, `launch on ${udid}`))) {
+      const launch = run('xcrun', { args: ['simctl', 'launch', udid, APP] });
+      if (
+        !(await finish(launch, {
+          budget: INSTALL_IOS,
+          what: `launch on ${udid}`,
+        }))
+      ) {
         const listed = spawnSync('xcrun', ['simctl', 'list', 'devices'], {
           encoding: 'utf8',
           timeout: 30_000,
@@ -542,7 +715,12 @@ async function walk() {
           timeout: 30_000,
         }).stdout?.split('\n');
         maestroLines.push(
-          ...launchDump(udid, launch.lines, listed, udids, load),
+          ...launchDump(udid, {
+            launchLines: launch.lines,
+            listed,
+            udids,
+            load,
+          }),
         );
         return false;
       }
@@ -552,16 +730,16 @@ async function walk() {
     }
     done();
   } else {
-    begin(
-      4,
-      'gradle build (Studio sync + Run build)',
-      'stand-in',
-      './gradlew assembleDebug to finish',
-    );
-    const gradle = run('./gradlew', ['assembleDebug'], {
+    begin(4, {
+      name: 'gradle build (Studio sync + Run build)',
+      kind: 'stand-in',
+      wanted: './gradlew assembleDebug to finish',
+    });
+    const gradle = run('./gradlew', {
+      args: ['assembleDebug'],
       cwd: path.join(dir, 'android'),
     });
-    if (!(await finish(gradle, BUILD, 'assembleDebug'))) {
+    if (!(await finish(gradle, { budget: BUILD, what: 'assembleDebug' }))) {
       maestroLines.push('--- gradle ---', ...gradle.lines);
       return false;
     }
@@ -569,12 +747,11 @@ async function walk() {
     spawnSync('./gradlew', ['--stop'], { cwd: path.join(dir, 'android') });
     done();
 
-    begin(
-      5,
-      'create and boot two emulators (Device Manager)',
-      'stand-in',
-      'both emulators to finish booting',
-    );
+    begin(5, {
+      name: 'create and boot two emulators (Device Manager)',
+      kind: 'stand-in',
+      wanted: 'both emulators to finish booting',
+    });
     for (const [i, serial] of SERIALS.entries()) {
       const name = `phone${i}`;
       const created = spawnSync(
@@ -587,22 +764,24 @@ async function walk() {
         return false;
       }
       emulators.push(
-        run(emulatorBin, [
-          '-avd',
-          name,
-          '-port',
-          serial.split('-')[1],
-          '-no-window',
-          '-no-audio',
-          '-no-boot-anim',
-          '-gpu',
-          'swiftshader_indirect',
-          '-no-snapshot',
-          '-cores',
-          '2',
-          '-memory',
-          '2560',
-        ]),
+        run(emulatorBin, {
+          args: [
+            '-avd',
+            name,
+            '-port',
+            serial.split('-')[1],
+            '-no-window',
+            '-no-audio',
+            '-no-boot-anim',
+            '-gpu',
+            'swiftshader_indirect',
+            '-no-snapshot',
+            '-cores',
+            '2',
+            '-memory',
+            '2560',
+          ],
+        }),
       );
     }
     const booted = await until(
@@ -616,7 +795,7 @@ async function walk() {
               'sys.boot_completed',
             ).stdout.trim() === '1',
         ),
-      BOOT,
+      { budget: BOOT },
     );
     if (!booted) return false;
     for (const serial of SERIALS) {
@@ -630,21 +809,19 @@ async function walk() {
     }
     done();
 
-    begin(
-      6,
-      'install the app on both (Run)',
-      'stand-in',
-      'the app to install on both emulators',
-    );
+    begin(6, {
+      name: 'install the app on both (Run)',
+      kind: 'stand-in',
+      wanted: 'the app to install on both emulators',
+    });
     const apk = path.join(
       dir,
       'android/app/build/outputs/apk/debug/app-debug.apk',
     );
     for (const serial of SERIALS) {
       const installed = await finish(
-        run('adb', ['-s', serial, 'install', '-r', apk]),
-        APK,
-        `install on ${serial}`,
+        run('adb', { args: ['-s', serial, 'install', '-r', apk] }),
+        { budget: APK, what: `install on ${serial}` },
       );
       if (!installed) return false;
       // Run also opens the app; opening it here lets the page settle while the walk goes on.
@@ -664,13 +841,12 @@ async function walk() {
 
   const [phoneA, phoneB] = ios ? udids : SERIALS;
   let invite = '';
-  let browserPage;
-  begin(
-    7,
-    'read the invite code (copy)',
-    'doc',
-    'an invite code of 32 lowercase hex characters',
-  );
+  let browserPage: Page | undefined;
+  begin(7, {
+    name: 'read the invite code (copy)',
+    kind: 'doc',
+    wanted: 'an invite code of 32 lowercase hex characters',
+  });
   if (topology === 'H') {
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -683,7 +859,9 @@ async function walk() {
           .textContent({ timeout: 1000 })
           .catch(() => '')) ?? ''
       ).trim();
-    await until(async () => /^[0-9a-f]{32}$/.test(await read()), CODE);
+    await until(async () => /^[0-9a-f]{32}$/.test(await read()), {
+      budget: CODE,
+    });
     invite = await read();
     if (ios) {
       // The page is the second device: it stays open and must show the vote.
@@ -705,7 +883,7 @@ async function walk() {
       }
       adb(phoneA, 'forward', 'tcp:9222', `localabstract:${socket}`);
       try {
-        const targets = await (
+        const targets: CdpTarget[] = await (
           await fetch('http://127.0.0.1:9222/json', {
             signal: AbortSignal.timeout(3000),
           })
@@ -715,38 +893,41 @@ async function walk() {
           notes.push('cdp: no page target');
           return '';
         }
-        const text = await evaluateOverCdp(
-          target.webSocketDebuggerUrl,
-          "document.querySelector('code.invite')?.textContent ?? ''",
-        );
+        const text = await evaluateOverCdp(target.webSocketDebuggerUrl ?? '', {
+          expression:
+            "document.querySelector('code.invite')?.textContent ?? ''",
+        });
         return String(text).trim();
-      } catch (error) {
-        notes.push(`cdp: ${String(error.message).split('\n')[0]}`);
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        notes.push(`cdp: ${message.split('\n')[0]}`);
         return '';
       }
     };
-    await until(async () => /^[0-9a-f]{32}$/.test(await read()), CODE);
+    await until(async () => /^[0-9a-f]{32}$/.test(await read()), {
+      budget: CODE,
+    });
     invite = await read();
   }
   if (!/^[0-9a-f]{32}$/.test(invite)) return false;
   done();
 
-  begin(
-    8,
-    'paste the code and Join (paste + Join)',
-    'doc',
-    'the last phone to join and show the others connected',
-  );
+  begin(8, {
+    name: 'paste the code and Join (paste + Join)',
+    kind: 'doc',
+    wanted: 'the last phone to join and show the others connected',
+  });
   const joiners = ios
     ? [phoneA]
     : topology === 'H'
       ? [phoneA, phoneB]
       : [phoneB];
   const lapStart = Date.now();
-  const lap = (what) =>
+  function lap(what: string) {
     console.log(
       `  step 8 ${what}: ${Math.round((Date.now() - lapStart) / 1000)} s in`,
     );
+  }
   // One phone after the other: the second looks the room up after the first has
   // announced it. Joined at the same moment, the phones can miss each other.
   const expect =
@@ -762,8 +943,8 @@ async function walk() {
     const act = index === joiners.length - 1 ? 'joinwait' : 'join';
     const env = { INVITE: invite, EXPECT: expect };
     const { ok: joined } = await (ios
-      ? maestroIos(serial, act, env)
-      : maestro(serial, act, env));
+      ? maestroIos(serial, { act, env })
+      : maestro(serial, { act, env }));
     lap(`${serial} ${act === 'joinwait' ? `shows "${expect}"` : 'joined'}`);
     if (!joined) {
       current.wanted = `${serial} to join and show "${expect}"`;
@@ -772,31 +953,32 @@ async function walk() {
   }
   done();
 
-  begin(
-    9,
-    ios
+  begin(9, {
+    name: ios
       ? 'vote Tea on the iPhone, the browser page shows Tea (1) (vote)'
       : 'vote Tea on A, B shows Tea (1) (vote)',
-    'doc',
-    ios ? 'the browser page to show Tea (1)' : 'phone B to show Tea (1)',
-  );
+    kind: 'doc',
+    wanted: ios
+      ? 'the browser page to show Tea (1)'
+      : 'phone B to show Tea (1)',
+  });
   // Android: B's Maestro starts now so its startup overlaps A's vote; A's run also checks A sees B.
   // iOS: the second device is the vote page in Chromium, which Playwright watches.
-  const seen = ios ? null : maestro(phoneB, 'see');
+  const seen = ios ? undefined : maestro(phoneB, { act: 'see' });
   const voted = ios
-    ? await maestroIos(phoneA, 'vote', { EXPECT: expect })
-    : await maestro(phoneA, 'vote', { EXPECT: expect });
+    ? await maestroIos(phoneA, { act: 'vote', env: { EXPECT: expect } })
+    : await maestro(phoneA, { act: 'vote', env: { EXPECT: expect } });
   if (voted.ok) console.log(`${ios ? 'the iPhone' : 'phone A'} shows Tea (1)`);
   const seenOk = ios
     ? await browserPage
-        .getByText('Tea (1)')
+        ?.getByText('Tea (1)')
         .first()
         .waitFor({ timeout: VOTE_IOS * 1000 })
         .then(
           () => true,
           () => false,
         )
-    : (await seen).ok;
+    : (await seen)?.ok;
   if (seenOk)
     console.log(`${ios ? 'the browser page' : 'phone B'} shows Tea (1)`);
   if (!voted.ok || !seenOk) {
@@ -814,21 +996,38 @@ const result = await walk().catch((error) => {
   return false;
 });
 
+interface AddHarnessOptions {
+  total: number;
+  runMs: number;
+  commandsMs: number;
+}
+
 // The harness total plus one Maestro run's ms outside its commands.
-function addHarness(total, runMs, commandsMs) {
-  return total + Math.max(0, runMs - commandsMs);
+function addHarness(options: AddHarnessOptions) {
+  return options.total + Math.max(0, options.runMs - options.commandsMs);
+}
+
+interface DeveloperLineOptions {
+  isIos: boolean;
+  totalSeconds: number;
+  harness: number;
 }
 
 // The developer-path line, iOS only.
-function developerLine(isIos, totalSeconds, harness) {
-  return isIos
-    ? `developer path ${developerPath({ totalSeconds, harness })} s`
+function developerLine(options: DeveloperLineOptions) {
+  return options.isIos
+    ? `developer path ${developerPath({ totalSeconds: options.totalSeconds, harness: options.harness })} s`
     : undefined;
 }
 
+interface DeveloperPathOptions {
+  totalSeconds: number;
+  harness: number;
+}
+
 // Seconds a developer waits: the total minus the Maestro driver start-up.
-function developerPath({ totalSeconds, harness }) {
-  return totalSeconds - Math.round(harness / 1000);
+function developerPath(options: DeveloperPathOptions) {
+  return options.totalSeconds - Math.round(options.harness / 1000);
 }
 
 const total =
@@ -848,7 +1047,11 @@ if (process.env.GITHUB_STEP_SUMMARY)
 
 if (result) {
   console.log(`total ${total} s of ${GOAL} (stand-in steps: 4,5,6)`);
-  const line = developerLine(ios, total, harnessMs);
+  const line = developerLine({
+    isIos: ios,
+    totalSeconds: total,
+    harness: harnessMs,
+  });
   if (line) console.log(line);
   if (total > GOAL)
     console.log(`::warning::Two-phone walk took ${total} s, over ${GOAL} s`);
@@ -861,21 +1064,21 @@ if (result) {
     const log = adb(serial, 'logcat', '-d').stdout ?? '';
     const lines = log.split('\n').filter((l) => /\[(sync|vote)\]/.test(l));
     console.error(
-      `--- ${serial} [sync]/[vote] logcat (last ${LOG_LINES}) ---\n${tail(lines, LOG_LINES)}`,
+      `--- ${serial} [sync]/[vote] logcat (last ${LOG_LINES}) ---\n${tail(lines, { count: LOG_LINES })}`,
     );
   }
-  console.error(`--- notes ---\n${tail(notes, LOG_LINES)}`);
+  console.error(`--- notes ---\n${tail(notes, { count: LOG_LINES })}`);
   console.error(
-    `--- maestro (last ${LOG_LINES} lines) ---\n${tail(maestroLines, LOG_LINES)}`,
+    `--- maestro (last ${LOG_LINES} lines) ---\n${tail(maestroLines, { count: LOG_LINES })}`,
   );
   for (const [index, emulator] of emulators.entries()) {
     console.error(
-      `--- emulator ${index} output (last ${LOG_LINES} lines) ---\n${tail(emulator.lines, LOG_LINES)}`,
+      `--- emulator ${index} output (last ${LOG_LINES} lines) ---\n${tail(emulator.lines, { count: LOG_LINES })}`,
     );
   }
   if (server)
     console.error(
-      `--- npm run dev (last ${LOG_LINES} lines) ---\n${tail(server.lines, LOG_LINES)}`,
+      `--- npm run dev (last ${LOG_LINES} lines) ---\n${tail(server.lines, { count: LOG_LINES })}`,
     );
 }
 

@@ -1,30 +1,45 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { test } from 'node:test';
 
-const source = fs.readFileSync(
-  new URL('./starter-two-phones.mjs', import.meta.url),
-  'utf8',
+const source = stripTypeScriptTypes(
+  fs.readFileSync(new URL('./starter-two-phones.ts', import.meta.url), 'utf8'),
 );
-const body = source.match(/function startBoot[\s\S]*?\n}\n/)[0];
-const load = (simctl, run) =>
-  new Function('simctl', 'run', `${body}\nreturn startBoot;`)(simctl, run);
+function pickBody(pattern: RegExp): string {
+  const found = source.match(pattern);
+  assert.ok(found);
+  return found[0];
+}
+const body = pickBody(/function startBoot[\s\S]*?\n}\n/);
+interface LoadOptions {
+  simctl: (...args: string[]) => unknown;
+  run: () => { child: EventEmitter };
+}
+function load(options: LoadOptions): (name: string) => void {
+  return new Function('simctl', 'run', `${body}\nreturn startBoot;`)(
+    options.simctl,
+    options.run,
+  );
+}
 
 test('each Simulator is booted, then logs its own boot time when its bootstatus exits', () => {
-  const calls = [];
-  const children = [];
-  const simctl = (...args) => calls.push(args.join(' '));
+  const calls: string[] = [];
+  const children: EventEmitter[] = [];
+  function simctl(...args: string[]) {
+    return calls.push(args.join(' '));
+  }
   const run = () => {
     const child = new EventEmitter();
     children.push(child);
     return { child };
   };
-  const lines = [];
+  const lines: string[] = [];
   const log = console.log;
   console.log = (line) => lines.push(line);
   try {
-    const start = load(simctl, run);
+    const start = load({ simctl, run });
     start('A');
     start('B');
     children[1].emit('exit', 0);
@@ -39,10 +54,8 @@ test('each Simulator is booted, then logs its own boot time when its bootstatus 
   );
 });
 
-const pickBody = (re) => source.match(re)[0];
-
 test('the harness total grows with every maestro() run', async () => {
-  const maestroSource = pickBody(/async function maestro\(serial[\s\S]*?\n}\n/);
+  const maestroSource = pickBody(/async function maestro\([\s\S]*?\n}\n/);
   const addSource = pickBody(/function addHarness[\s\S]*?\n}\n/);
   const clock = [0, 100, 200, 400];
   const make = new Function(
@@ -59,19 +72,30 @@ return { maestro, total: () => harnessMs };`,
   );
   const times = [...clock];
   const fakeDate = { now: () => times.shift() };
+  const timed: unknown[] = [];
   const { maestro, total } = make(
-    { join: (...parts) => parts.join('/') },
+    { join: (...parts: string[]) => parts.join('/') },
     () => ({ lines: [] }),
     async () => true,
-    () => 50,
+    (_folder: string, options: unknown) => {
+      timed.push(options);
+      return 50;
+    },
     fakeDate,
   );
-  await maestro('A', 'see');
+  await maestro('A', { act: 'see' });
   assert.equal(total(), 50);
-  await maestro('A', 'vote');
+  await maestro('A', { act: 'vote' });
+  assert.deepEqual(timed, [
+    { serial: 'A', act: 'see' },
+    { serial: 'A', act: 'vote' },
+  ]);
   assert.equal(total(), 50 + 150);
 });
 
 test('the developer-path line is asked for with the walk platform, so Android prints none', () => {
-  assert.match(source, /developerLine\(ios, total, harnessMs\)/);
+  assert.match(
+    source,
+    /developerLine\(\{\n    isIos: ios,\n    totalSeconds: total,\n    harness: harnessMs,\n  \}\)/,
+  );
 });

@@ -7,7 +7,7 @@ pub fn build(b: *std.Build) void {
     const webview = b.dependency("webview", .{});
 
     // `-Dtest-hooks=true` compiles in the `EKROOH_TEST_HANDOFF_COPY` hook that
-    // scripts/smoke-desktop.mjs uses to replay the nonce. Off by default, so
+    // scripts/smoke-desktop.ts uses to replay the nonce. Off by default, so
     // the shipped host never writes the nonce anywhere.
     const options = b.addOptions();
     options.addOption(bool, "test_hooks", b.option(bool, "test-hooks", "Compile in smoke-test hooks (never for a shipped build)") orelse false);

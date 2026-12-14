@@ -6,10 +6,10 @@
   "description": "Minimal runnable @ekrooh/bare consumer: own worklet entry + app.basic plugin (invoke + push) + web layer + real-stack e2e.",
   "scripts": {
     "dev": "concurrently \"vp dev\" \"npm run dev:worklet\"",
-    "dev:worklet": "node scripts/boot-worklet.mjs --watch",
+    "dev:worklet": "node scripts/boot-worklet.ts --watch",
     "build:web": "vp build",
-    "build:worklet": "node scripts/boot-worklet.mjs --bundle-only",
-    "test:e2e": "node ../../scripts/playwright-local-browsers.mjs test --config examples/consumer-basic/playwright.config.ts"
+    "build:worklet": "node scripts/boot-worklet.ts --bundle-only",
+    "test:e2e": "node ../../scripts/playwright-local-browsers.ts test --config examples/consumer-basic/playwright.config.ts"
   },
   "dependencies": {
     "@ekrooh/bare": "file:../..",

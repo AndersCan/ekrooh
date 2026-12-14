@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 // The real readdir/lstat wiring behind findSymlinks, on a real temp folder.
-const modUrl = new URL('./fetch-prebuilds.mjs', import.meta.url).href;
+const modUrl = new URL('./fetch-prebuilds.ts', import.meta.url).href;
 const mod = await import(modUrl);
 
 describe('fetch-prebuilds on disk', () => {

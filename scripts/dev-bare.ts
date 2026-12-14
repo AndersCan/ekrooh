@@ -1,5 +1,5 @@
 import { context } from 'esbuild';
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const outFile = 'core/main.core.gen.js';
@@ -12,23 +12,23 @@ const devArgs = [
   'origin=http://127.0.0.1:5173',
 ];
 const require = createRequire(import.meta.url);
-const bareExecutable = require('bare-runtime')();
+const bareExecutable: string = require('bare-runtime')();
 
-let bareProcess = null;
-let restartTimer = null;
+let bareProcess: ChildProcess | undefined;
+let restartTimer: NodeJS.Timeout | undefined;
 let shuttingDown = false;
 let restartChain = Promise.resolve();
 let lastRestartAt = 0;
 
-function log(message) {
+function log(message: string): void {
   console.log(`[dev:bare] ${message}`);
 }
 
-function stopBare() {
-  return new Promise((resolve) => {
+function stopBare(): Promise<void> {
+  return new Promise<void>((resolve) => {
     if (!bareProcess) return resolve();
     const processToStop = bareProcess;
-    bareProcess = null;
+    bareProcess = undefined;
     let finished = false;
 
     const finish = () => {
@@ -48,7 +48,7 @@ function stopBare() {
   });
 }
 
-async function startBare() {
+async function startBare(): Promise<void> {
   await stopBare();
   if (shuttingDown) return;
 
@@ -66,7 +66,7 @@ async function startBare() {
   });
 }
 
-function scheduleRestart() {
+function scheduleRestart(): void {
   const now = Date.now();
   if (now - lastRestartAt < 1000) return;
   if (restartTimer) clearTimeout(restartTimer);
@@ -76,7 +76,7 @@ function scheduleRestart() {
   }, 50);
 }
 
-async function main() {
+async function main(): Promise<void> {
   const buildContext = await context({
     entryPoints: ['core/main.core.ts'],
     outfile: outFile,

@@ -10,7 +10,7 @@ const port = process.env.CONSUMER_BASIC_PORT ?? '8080';
  * roundtrip and no console errors.
  *
  * Run from the repo root: `CONSUMER_BASIC_PORT=8091 npm run test:e2e:consumer`
- * (the wrapper script in scripts/playwright-local-browsers.mjs sets the
+ * (the wrapper script in scripts/playwright-local-browsers.ts sets the
  * hermetic browser dir and runs the CLI with the repo as cwd).
  */
 export default defineConfig({
@@ -34,7 +34,7 @@ export default defineConfig({
 
   webServer: {
     command:
-      'npm run build:web && node scripts/boot-worklet.mjs --web-assets dist/web',
+      'npm run build:web && node scripts/boot-worklet.ts --web-assets dist/web',
     url: `http://127.0.0.1:${port}/`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
