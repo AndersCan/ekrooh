@@ -16,10 +16,29 @@ describe('sync values file', () => {
   });
 
   it('reads back what it saved', () => {
-    const [, saved] = saveSelfValue(dir, { value: { tea: 2 }, files });
-    expect(saved).toBe(true);
+    const [saveError, saved] = saveSelfValue(dir, { value: { tea: 2 }, files });
+    expect({ failed: Boolean(saveError), saved }).toEqual({
+      failed: false,
+      saved: true,
+    });
     expect(loadSelfValue(dir, { parse, files })).toEqual({ tea: 2 });
     expect([...files.texts.keys()]).toEqual([file]);
+  });
+
+  it('writes through a tmp file and renames it onto the value file', () => {
+    saveSelfValue(dir, { value: { tea: 3 }, files });
+    expect(files.writes).toEqual([`${file}.tmp`]);
+    expect(files.texts.has(`${file}.tmp`)).toBe(false);
+  });
+
+  it('refuses a value that cannot be written and reports sync/save-failed', () => {
+    files.failWrites = true;
+    const [error, saved] = saveSelfValue(dir, { value: { tea: 4 }, files });
+    expect({ code: error?.code, saved: Boolean(saved) }).toEqual({
+      code: 'sync/save-failed',
+      saved: false,
+    });
+    expect(files.texts.has(file)).toBe(false);
   });
 
   it('starts empty and warns on a JSON null', () => {

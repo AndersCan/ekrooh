@@ -1,7 +1,11 @@
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { createFakeSyncFiles, type FakeSyncFiles } from './fake-sync-files';
-import { loadSyncState, saveSyncState } from './sync-state-file';
+import {
+  loadSyncState,
+  saveSyncState,
+  type SyncState,
+} from './sync-state-file';
 
 const dir = '/fake/storage';
 let files: FakeSyncFiles;
@@ -39,6 +43,35 @@ describe('sync state file', () => {
     expect(error).toBeNull();
     expect(warn.mock.calls[0]?.[0]).toContain('is unreadable');
     expect(JSON.parse(stored())).toEqual(state);
+  });
+
+  it('writes through a tmp file and renames it onto the state file', () => {
+    loadSyncState(dir, { files });
+    expect(files.writes).toEqual([`${file()}.tmp`]);
+    expect(files.texts.has(`${file()}.tmp`)).toBe(false);
+  });
+
+  it('returns false and warns once when a save cannot be written', async () => {
+    vi.resetModules();
+    const fresh = await import('./sync-state-file');
+    const warnings: unknown[] = [];
+    const original = console.warn;
+    console.warn = (message: unknown) => {
+      warnings.push(message);
+    };
+    try {
+      files.failWrites = true;
+      const state: SyncState = {
+        version: 1,
+        seed: 'a'.repeat(64),
+        room: 'b'.repeat(32),
+      };
+      expect(fresh.saveSyncState(dir, { state, files })).toBe(false);
+      expect(fresh.saveSyncState(dir, { state, files })).toBe(false);
+      expect(warnings).toHaveLength(1);
+    } finally {
+      console.warn = original;
+    }
   });
 
   it('replaces a file with wrong field shapes', () => {
