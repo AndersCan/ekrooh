@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 // Pins the archive checks in fetch-prebuilds.mjs (G-9). The script is plain
@@ -49,19 +48,54 @@ describe('fetch-prebuilds archive checks', () => {
     expect(mod.symlinkEntries(listing)).toEqual(['ios/link to dir']);
   });
 
-  it('finds symlinks on disk after extraction', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fp-test-'));
-    try {
-      fs.mkdirSync(path.join(dir, 'ios/sub'), { recursive: true });
-      fs.writeFileSync(path.join(dir, 'ios/sub/file'), 'x');
-      expect(mod.findSymlinks(dir)).toEqual([]);
-      fs.symlinkSync('/etc', path.join(dir, 'ios/sub/escape'));
-      expect(mod.findSymlinks(dir)).toEqual([
+  describe('findSymlinks on a fake tree', () => {
+    // Nested objects are directories; 'file' and 'link' are leaves.
+    const DIR = path.join('/fake', 'prebuilds');
+    type FakeNode = 'file' | 'link' | FakeTree;
+    interface FakeTree {
+      [name: string]: FakeNode;
+    }
+    function fakeIo(tree: FakeTree) {
+      const reads: string[] = [];
+      function nodeAt(target: string): FakeNode {
+        let node: FakeNode = tree;
+        for (const segment of path.relative(DIR, target).split(path.sep)) {
+          if (segment && typeof node !== 'string') node = node[segment];
+        }
+        return node;
+      }
+      function readdir(target: string): string[] {
+        reads.push(target);
+        const node = nodeAt(target);
+        return typeof node === 'string' ? [] : Object.keys(node);
+      }
+      function lstat(target: string) {
+        const node = nodeAt(target);
+        return {
+          isSymbolicLink: () => node === 'link',
+          isDirectory: () => typeof node === 'object',
+        };
+      }
+      return { reads, readdir, lstat };
+    }
+
+    it('reports nothing when there are no symlinks', () => {
+      const io = fakeIo({ ios: { sub: { file: 'file' } } });
+      expect(mod.findSymlinks(DIR, io)).toEqual([]);
+    });
+
+    it('reports a symlink nested in a subfolder by relative path', () => {
+      const io = fakeIo({ ios: { sub: { file: 'file', escape: 'link' } } });
+      expect(mod.findSymlinks(DIR, io)).toEqual([
         path.join('ios', 'sub', 'escape'),
       ]);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+    });
+
+    it('reports a symlinked directory without descending into it', () => {
+      const io = fakeIo({ ios: { dirlink: 'link' } });
+      expect(mod.findSymlinks(DIR, io)).toEqual([path.join('ios', 'dirlink')]);
+      expect(io.reads).toEqual([DIR, path.join(DIR, 'ios')]);
+    });
   });
 
   it('derives the destination dirs it replaces from the lockfile patterns', () => {
