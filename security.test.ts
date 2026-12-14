@@ -890,6 +890,30 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect(link.devDependencies ?? {}).toEqual(root.devDependencies ?? {});
   });
 
+  it('android-emulator resolves the buildscript classpath before the device test', () => {
+    /**
+     * A PR run restores the Gradle home read-only. Without this step the
+     * buildscript poms (kotlin-stdlib) are fetched from Maven Central on every
+     * PR run that misses them (ekrooh#515).
+     */
+    const entry = workflowFiles().find(
+      (w) => w.file === '.github/workflows/test.yml',
+    );
+    if (!entry) throw new Error('test.yml not found');
+    const steps = entry.wf.jobs?.['android-emulator']?.steps ?? [];
+    const resolve = steps.findIndex((s) =>
+      /\.\/gradlew\b.*\bbuildEnvironment\b/.test(s.run ?? ''),
+    );
+    const device = steps.findIndex((s) => {
+      const script = s.with?.script;
+      const text = s.run ?? (typeof script === 'string' ? script : '');
+      return /connectedDebugAndroidTest/.test(text);
+    });
+    expect(resolve, 'buildEnvironment step').toBeGreaterThanOrEqual(0);
+    expect(device, 'device test step').toBeGreaterThanOrEqual(0);
+    expect(resolve).toBeLessThan(device);
+  });
+
   it('device CI builds keep diagnostics on; the release build never does', () => {
     const test = workflowFiles().find(
       (w) => w.file === '.github/workflows/test.yml',

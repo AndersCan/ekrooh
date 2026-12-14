@@ -275,6 +275,13 @@ jobs:
       - name: Build JS and web assets for Android
         run: npm run build
 
+      - name: Resolve the buildscript and plugin classpath
+        # setup-gradle saves the Gradle home only on main; PR runs restore it
+        # read-only. Resolving the buildscript classpath here lets a main run
+        # store kotlin-stdlib and the other plugin poms, so PR runs stop
+        # fetching them from Maven Central (ekrooh#515).
+        run: ./gradlew buildEnvironment :examples:android-app:buildEnvironment
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
