@@ -1,7 +1,9 @@
-// Run: node --test .github/scripts/starter-android-main-activity.test.mjs
-// Source-order checks on the Android debug Activity: the reload race is fixed
-// by ordering (bundle before first start, port open before the dev page loads,
-// old port closed before the restart). No Android test seam exists for it.
+/**
+ * Run: node --test .github/scripts/starter-android-main-activity.test.ts
+ * Source-order checks on the Android debug Activity: the reload race is fixed
+ * by ordering (bundle before first start, port open before the dev page loads,
+ * old port closed before the restart). No Android test seam exists for it.
+ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,7 +17,7 @@ const source = fs.readFileSync(
 );
 
 // Body of a Kotlin `fun name(` up to the next top-level member.
-function body(name) {
+function body(name: string): string {
   const start = source.indexOf(`fun ${name}(`);
   assert.notEqual(start, -1, `missing fun ${name}`);
   const next = source.indexOf('\n    private fun ', start + 1);

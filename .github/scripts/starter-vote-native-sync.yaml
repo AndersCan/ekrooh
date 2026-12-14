@@ -1,5 +1,5 @@
 # Phone sync flow (Starter / android and ios): joins the second peer's room by invite code, votes Tea.
-# Needs `-e INVITE=<code>`; run by starter-vote-phone-sync.mjs. It reads the starter's button names and Join box label.
+# Needs `-e INVITE=<code>`; run by starter-vote-phone-sync.ts. It reads the starter's button names and Join box label.
 appId: com.example.vote
 name: Join a room and vote in the native app
 androidWebViewHierarchy: devtools

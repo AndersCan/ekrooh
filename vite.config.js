@@ -34,6 +34,8 @@ export default defineConfig({
   test: {
     root: '.',
     include: ['**/*.test.ts'],
+    // Vitest's default excludes, plus the node:test files run by `node --test`.
+    exclude: ['**/node_modules/**', '**/.git/**', '.github/scripts/**'],
     // Throwaway config folders: tests never reach real ~/.config or ~/.claude.
     globalSetup: ['./scripts/isolate-test-home.ts'],
     // The `bare-*` builtins only exist in the Bare runtime; vitest runs in

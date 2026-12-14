@@ -1,23 +1,19 @@
 #!/usr/bin/env node
 /**
- * Phone votes, second peer sees it: starts a second copy of the vote starter on
- * this machine (`node scripts/dev.mjs --second`, read with headless Chromium),
- * has the debug app on a booted phone or Simulator join its room by invite code
- * through Maestro, vote Tea, and passes only when the second peer shows Tea (1).
- * CI runs it in Starter / android and Starter / ios; by hand:
- * `node .github/scripts/starter-vote-phone-sync.mjs <fresh starter copy> [--device <id>]`
- * with the debug app installed, `maestro` on PATH, `npm ci` and
- * `npm run playwright:install` at the repo root and `npm ci` in the copy. It
- * reads the starter's visible text (button names, Join box label): renaming
- * those means updating this file and starter-vote-native-sync.yaml.
+ * Phone votes, second peer sees it: Maestro joins the phone's debug app to a second
+ * local starter peer, which must show Tea (1). By hand: `npm ci`,
+ * `npm run playwright:install`, `maestro` on PATH, then
+ * `node .github/scripts/starter-vote-phone-sync.ts <starter copy> [--device <id>]`.
+ * Renamed starter text: update starter-vote-native-sync.yaml.
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import readline from 'node:readline';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Browser, BrowserType, Locator, Page } from '@playwright/test';
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -40,15 +36,43 @@ const DRIVER_EXIT = 10; // seconds to wait for the old xcodebuild to exit
 const LOG_LINES = 60;
 const MAESTRO_LINES = 40;
 
+interface DevServer {
+  child: ChildProcess;
+  lines: string[];
+  exited: string | undefined;
+  ready: boolean;
+}
+
+interface SwarmLike {
+  on(event: 'error', listener: () => void): unknown;
+  dht: { lookup(topic: Buffer): AsyncIterable<{ peers: unknown[] }> };
+  destroy(): Promise<void>;
+}
+
+interface BeginOptions {
+  name: string;
+  what: string;
+}
+
+interface UntilOptions {
+  check: () => boolean | Promise<boolean>;
+  budget: number;
+}
+
+interface TailOptions {
+  lines: string[];
+  count: number;
+}
+
 const port = 5174;
-function usage(message) {
+function usage(message: string): never {
   console.error(message);
   process.exit(2);
 }
 
 const args = process.argv.slice(2);
 const deviceAt = args.indexOf('--device');
-const device = deviceAt === -1 ? null : args.splice(deviceAt, 2)[1];
+const device = deviceAt === -1 ? undefined : args.splice(deviceAt, 2)[1];
 const dir = args[0];
 if (
   !dir ||
@@ -56,7 +80,7 @@ if (
   !fs.existsSync(path.join(dir, 'package.json'))
 ) {
   usage(
-    'usage: node .github/scripts/starter-vote-phone-sync.mjs <starter-dir> [--device <id>]',
+    'usage: node .github/scripts/starter-vote-phone-sync.ts <starter-dir> [--device <id>]',
   );
 }
 if (fs.existsSync(path.join(dir, '.dev-storage'))) {
@@ -73,20 +97,20 @@ process.env.PLAYWRIGHT_BROWSERS_PATH ||= path.join(
   root,
   '.playwright-browsers',
 );
-let chromium;
+let chromium: BrowserType;
 try {
   ({ chromium } = await import('@playwright/test'));
 } catch {
   usage('Playwright not found: run npm ci at the repo root');
 }
-let Hyperswarm;
+let Hyperswarm: new () => SwarmLike;
 try {
   ({ default: Hyperswarm } = await import('hyperswarm'));
 } catch {
   usage('hyperswarm not found: run npm ci at the repo root');
 }
 // Before any server starts, so a missing browser is a usage error.
-let browser;
+let browser: Browser;
 try {
   browser = await chromium.launch();
 } catch {
@@ -95,13 +119,13 @@ try {
 
 const startedAt = Date.now();
 const seconds = () => Math.round((Date.now() - startedAt) / 1000);
-let stage;
-let wanted;
-let stageStartedAt;
+let stage: string;
+let wanted: string;
+let stageStartedAt: number;
 
-function begin(name, what) {
-  stage = name;
-  wanted = what;
+function begin(options: BeginOptions) {
+  stage = options.name;
+  wanted = options.what;
   stageStartedAt = Date.now();
 }
 
@@ -112,13 +136,13 @@ function passed() {
 
 // Runs the dev script directly: npm does not pass SIGTERM on to it, which
 // would leave the dev server and Bare running after the journey.
-function startServer(args) {
-  const lines = [];
-  const child = spawn('node', ['scripts/dev.mjs', ...args], {
+function startServer(serverArgs: string[]): DevServer {
+  const lines: string[] = [];
+  const child = spawn('node', ['scripts/dev.mjs', ...serverArgs], {
     cwd: dir,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const state = { child, lines, exited: null, ready: false };
+  const state: DevServer = { child, lines, exited: undefined, ready: false };
   for (const stream of [child.stdout, child.stderr]) {
     readline.createInterface({ input: stream }).on('line', (line) => {
       lines.push(line);
@@ -131,7 +155,7 @@ function startServer(args) {
   return state;
 }
 
-async function stop(child) {
+async function stop(child: ChildProcess) {
   if (child.exitCode !== null || child.signalCode) return;
   const done = new Promise((resolve) => child.once('exit', resolve));
   child.kill('SIGTERM');
@@ -147,34 +171,34 @@ const DRIVER_ID = 'dev.mobile.maestro-driver-iosUITests.xctrunner';
 // gives up on "driver not ready in time". That xcodebuild keeps restarting
 // the driver ("Restarting after unexpected exit"), which kills the next
 // attempt's driver mid-flow. Stop it, and the driver app, before trying again.
-async function stopIosDriver(udid) {
+async function stopIosDriver(udid: string | undefined) {
   if (!udid || process.platform !== 'darwin') return;
   const pattern = `xcodebuild.*${udid}`;
   const killed = spawnSync('pkill', ['-f', pattern]).status === 0;
   const terminated =
     spawnSync('xcrun', ['simctl', 'terminate', udid, DRIVER_ID]).status === 0;
   // pkill does not wait: the old xcodebuild must be gone before the new driver starts.
-  const gone = await until(
-    () => spawnSync('pgrep', ['-f', pattern]).status !== 0,
-    DRIVER_EXIT,
-  );
+  const gone = await until({
+    check: () => spawnSync('pgrep', ['-f', pattern]).status !== 0,
+    budget: DRIVER_EXIT,
+  });
   console.log(
     `stopped the leftover iOS driver: xcodebuild ${killed ? 'killed' : 'not running'}, ` +
       `driver app ${terminated ? 'terminated' : 'not running'}, xcodebuild ${gone ? 'gone' : 'still running'}`,
   );
 }
 
-async function until(check, budget) {
-  const deadline = Date.now() + budget * 1000;
+async function until(options: UntilOptions) {
+  const deadline = Date.now() + options.budget * 1000;
   while (Date.now() < deadline) {
-    if (await check()) return true;
+    if (await options.check()) return true;
     // Gap between two checks of what the pages show; not a wait for a result.
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   return false;
 }
 
-async function roomFound(room) {
+async function roomFound(room: string) {
   const swarm = new Hyperswarm();
   swarm.on('error', () => {});
   try {
@@ -195,10 +219,10 @@ async function roomFound(room) {
 }
 
 const server = startServer(['--second']);
-let page = null;
-const pageErrors = [];
-let maestro = null;
-const maestroLines = [];
+let page: Page | undefined;
+const pageErrors: string[] = [];
+let maestro: ChildProcess | undefined;
+const maestroLines: string[] = [];
 
 async function pageText() {
   if (!page) return '(no page yet)';
@@ -213,24 +237,29 @@ async function pageText() {
 async function fail() {
   const failedStage = stage;
   const second = await pageText();
-  const tail = (lines, count) => lines.slice(-count).join('\n');
+  function tail(options: TailOptions) {
+    const kept = options.lines.slice(-options.count);
+    return kept.join('\n');
+  }
   console.error(
     `phone sync: FAIL at ${failedStage} after ${seconds()} s: ${wanted}\n` +
       `second peer page (${port}): ${second}\n` +
       `page errors: ${pageErrors.length ? pageErrors.join(' ; ') : 'none'}\n` +
-      `--- maestro (last ${MAESTRO_LINES} lines) ---\n${tail(maestroLines, MAESTRO_LINES)}\n` +
-      `--- node scripts/dev.mjs --second (last ${LOG_LINES} lines) ---\n${tail(server.lines, LOG_LINES)}`,
+      `--- maestro (last ${MAESTRO_LINES} lines) ---\n${tail({ lines: maestroLines, count: MAESTRO_LINES })}\n` +
+      `--- node scripts/dev.mjs --second (last ${LOG_LINES} lines) ---\n${tail({ lines: server.lines, count: LOG_LINES })}`,
   );
 }
 
-async function buttonShown(name) {
-  return page
-    .getByRole('button', { name, exact: true })
-    .isVisible()
-    .catch(() => false);
+async function buttonShown(name: string) {
+  return (
+    (await page
+      ?.getByRole('button', { name, exact: true })
+      .isVisible()
+      .catch(() => false)) ?? false
+  );
 }
 
-async function textOf(locator) {
+async function textOf(locator: Locator) {
   return (
     (await locator
       .first()
@@ -240,8 +269,11 @@ async function textOf(locator) {
 }
 
 async function run() {
-  begin('start', 'the second peer to print "vote ready:"');
-  const started = await until(() => server.ready || server.exited, START);
+  begin({ name: 'start', what: 'the second peer to print "vote ready:"' });
+  const started = await until({
+    check: () => server.ready || server.exited !== undefined,
+    budget: START,
+  });
   if (server.exited) {
     wanted = `the second peer to keep running (${server.exited})`;
     return false;
@@ -249,35 +281,44 @@ async function run() {
   if (!started) return false;
   passed();
 
-  begin('ready', 'the second peer page to show Tea (0) and an invite code');
+  begin({
+    name: 'ready',
+    what: 'the second peer page to show Tea (0) and an invite code',
+  });
   page = await (await browser.newContext()).newPage();
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  const secondPage = page;
   await page.goto(`http://localhost:${port}`);
-  const invite = () => textOf(page.locator('code.invite'));
-  const ready = await until(
-    async () =>
+  function invite() {
+    return textOf(secondPage.locator('code.invite'));
+  }
+  const ready = await until({
+    check: async () =>
       (await buttonShown('Tea (0)')) && (await invite()).trim() !== '',
-    READY,
-  );
+    budget: READY,
+  });
   if (!ready) return false;
   passed();
 
   // A device that joins a room before the other device's announce reaches the
   // DHT never finds it (the next lookup is 10+ minutes away), so wait until
   // the room can be looked up.
-  begin('announced', "the second peer's room to be found on the DHT");
+  begin({
+    name: 'announced',
+    what: "the second peer's room to be found on the DHT",
+  });
   const code = (await invite()).trim();
   if (!(await roomFound(code))) return false;
   passed();
 
-  begin('phone', 'the phone to join and show Tea (1)');
+  begin({ name: 'phone', what: 'the phone to join and show Tea (1)' });
   const debugOutput = path.join(
     process.env.RUNNER_TEMP || os.tmpdir(),
     'maestro-debug',
   );
   // A slow Simulator sometimes never brings Maestro's iOS driver up; the flow
   // has not started then, so one more attempt is safe.
-  let maestroExit = null;
+  let maestroExit: ChildProcess['exitCode'] | ChildProcess['signalCode'] = null;
   for (let attempt = 1; attempt <= DRIVER_ATTEMPTS; attempt++) {
     maestroExit = null;
     maestroLines.length = 0;
@@ -299,11 +340,14 @@ async function run() {
       maestroExit = exitCode ?? signal;
     });
     for (const stream of [maestro.stdout, maestro.stderr]) {
+      if (!stream) continue;
       readline
         .createInterface({ input: stream })
         .on('line', (line) => maestroLines.push(line));
     }
-    if (!(await until(() => maestroExit !== null, PHONE))) return false;
+    if (!(await until({ check: () => maestroExit !== null, budget: PHONE }))) {
+      return false;
+    }
     const driverDown = maestroLines.some((line) =>
       line.includes('driver not ready in time'),
     );
@@ -316,16 +360,19 @@ async function run() {
   }
   passed();
 
-  begin(
-    'synced',
-    'the second peer page to show Tea (1), Coffee (0), Water (0)',
-  );
-  const synced = await until(async () => {
-    for (const name of ['Tea (1)', 'Coffee (0)', 'Water (0)']) {
-      if (!(await buttonShown(name))) return false;
-    }
-    return true;
-  }, SYNCED);
+  begin({
+    name: 'synced',
+    what: 'the second peer page to show Tea (1), Coffee (0), Water (0)',
+  });
+  const synced = await until({
+    check: async () => {
+      for (const name of ['Tea (1)', 'Coffee (0)', 'Water (0)']) {
+        if (!(await buttonShown(name))) return false;
+      }
+      return true;
+    },
+    budget: SYNCED,
+  });
   if (!synced) return false;
   passed();
   return true;

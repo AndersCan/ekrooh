@@ -1,5 +1,5 @@
 /**
- * Run: node --test .github/scripts/starter-changes-gate.e2e.test.mjs. Runs the starter workflow's `changes` gate on fixture commits, and checks both triggers list e2e/package.json.
+ * Run: node --test .github/scripts/starter-changes-gate.e2e.test.ts. Runs the starter workflow's `changes` gate on fixture commits, and checks both triggers list e2e/package.json.
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -34,7 +34,7 @@ function gateScript() {
  * @param {string} event
  * @returns {string}
  */
-function triggerSection(event) {
+function triggerSection(event: string): string {
   const onBlock = workflow.slice(
     workflow.indexOf('\non:') + 1,
     workflow.indexOf('\njobs:'),
@@ -51,7 +51,7 @@ function triggerSection(event) {
  * @param {string} event
  * @returns {string}
  */
-function triggerPaths(event) {
+function triggerPaths(event: string): string {
   const lines = triggerSection(event).split('\n');
   const start = lines.indexOf('    paths:');
   assert.notEqual(start, -1, `${event}: no paths key`);
@@ -79,25 +79,24 @@ const BASE_FILES = [
   'README.md',
 ];
 
+interface WriteOptions {
+  file: string;
+  text: string;
+}
+
 /**
  * @param {string} dir
  * @param {WriteOptions} options
  */
-function write(dir, options) {
+function write(dir: string, options: WriteOptions): void {
   fs.mkdirSync(path.dirname(path.join(dir, options.file)), { recursive: true });
   fs.writeFileSync(path.join(dir, options.file), options.text);
 }
 
-/**
- * @typedef {object} RunGateOptions
- * @property {string[]} [changed] Files the head commit rewrites. Omitted: one commit only.
- */
-
-/**
- * @typedef {object} WriteOptions
- * @property {string} file
- * @property {string} text
- */
+interface RunGateOptions {
+  /** Files the head commit rewrites. Omitted: one commit only. */
+  changed?: string[];
+}
 
 /**
  * Base commit with every file, then a head commit rewriting `changed`. Runs the gate
@@ -106,7 +105,7 @@ function write(dir, options) {
  * @param {RunGateOptions} options
  * @returns {string}
  */
-function runGate(event, options) {
+function runGate(event: string, options: RunGateOptions): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'starter-gate-'));
   try {
     return runGateIn(root, { event, changed: options.changed });
@@ -115,22 +114,22 @@ function runGate(event, options) {
   }
 }
 
-/**
- * @typedef {object} RunGateInOptions
- * @property {string} event
- * @property {string[]} [changed] Files the head commit rewrites. Omitted: one commit only.
- */
+interface RunGateInOptions {
+  event: string;
+  /** Files the head commit rewrites. Omitted: one commit only. */
+  changed?: string[];
+}
 
 /**
  * @param {string} root
  * @param {RunGateInOptions} options
  * @returns {string}
  */
-function runGateIn(root, options) {
+function runGateIn(root: string, options: RunGateInOptions): string {
   const { event } = options;
   const dir = path.join(root, 'repo');
   fs.mkdirSync(dir);
-  function git(...args) {
+  function git(...args: string[]) {
     return execFileSync('git', args, { cwd: dir, env: gitEnv, stdio: 'pipe' });
   }
 
@@ -168,7 +167,7 @@ test('a pull request that changes e2e/package.json runs the starter jobs', () =>
 test('a pull request that changes the Android main activity test runs the starter jobs', () => {
   assert.equal(
     runGate('pull_request', {
-      changed: ['.github/scripts/starter-android-main-activity.test.mjs'],
+      changed: ['.github/scripts/starter-android-main-activity.test.ts'],
     }),
     'true',
   );

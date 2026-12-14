@@ -991,7 +991,7 @@ describe('CI and release invariants (docs/security.md §6)', () => {
 
   it('the docs-only classifier only skips pure docs changes', async () => {
     const mod = await import(
-      new URL('./.github/scripts/changed-code.mjs', import.meta.url).href
+      new URL('./.github/scripts/changed-code.ts', import.meta.url).href
     );
     expect(mod.isDocsOnly(['README.md', 'docs/adr/0001.md', 'LICENSE'])).toBe(
       true,
@@ -1062,7 +1062,7 @@ describe('CI and release invariants (docs/security.md §6)', () => {
       path.join(ROOT, '.github/workflows/test.yml'),
       'utf8',
     );
-    expect(test).toContain('node .github/scripts/verify-spm-binary.mjs');
+    expect(test).toContain('node .github/scripts/verify-spm-binary.ts');
   });
 
   it('the bare-kit-runtime Maven pin names the pinned bare-kit version', () => {

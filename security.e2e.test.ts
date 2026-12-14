@@ -140,7 +140,7 @@ esac
   it('a rename from code to Markdown is not docs-only', () => {
     /**
      * `git diff` detects renames by default and lists only the new path;
-     * changed-code.mjs passes --no-renames so the old path counts too.
+     * changed-code.ts passes --no-renames so the old path counts too.
      */
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'changed-code-'));
     function git(...args: string[]) {
@@ -161,7 +161,7 @@ esac
         },
       ).trim();
     }
-    const script = path.join(ROOT, '.github/scripts/changed-code.mjs');
+    const script = path.join(ROOT, '.github/scripts/changed-code.ts');
     function run(env: Record<string, string>) {
       return execFileSync(process.execPath, [script], {
         cwd: dir,
