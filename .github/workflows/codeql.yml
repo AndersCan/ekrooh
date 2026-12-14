@@ -49,6 +49,13 @@ jobs:
         with:
           languages: ${{ matrix.language }}
 
+      # Restore the Gradle dependency cache, as the Test `android` job does. A
+      # cold runner resolves every Android plugin artifact from Maven Central
+      # and Google at once, which got rate-limited (HTTP 429) during configuration.
+      - name: Set up Gradle (kotlin)
+        if: matrix.language == 'kotlin'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
       # Kotlin analysis needs a real compile of the Android host, which the
       # Stock autobuild cannot do (no Android SDK on PATH, and its gradle run
       # shells out to `npm` for the example web assets). Build the host module
