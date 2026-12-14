@@ -1,4 +1,4 @@
-// Run: node --test .github/scripts/starter-two-phones.test.mjs
+// Run: node --test .github/scripts/starter-two-phones.e2e.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

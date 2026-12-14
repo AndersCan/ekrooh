@@ -80,14 +80,14 @@ review checks that both still exist and still say this.
     session cookie.
 
   Pinned by `loopback-gate.test.ts` ("bootstrap nonce lifetime") and
-  `runtime.test.ts` ("pauses the bootstrap clock across a Bare suspend and
+  `runtime.e2e.test.ts` ("pauses the bootstrap clock across a Bare suspend and
   resumes it only on resume").
 
 - The cookie is `HttpOnly; SameSite=Strict`.
 - Device mode (auth on, ephemeral port) is the default. Only `mode=dev` or
   `deviceMode: false` turns auth off; `createWorkletRuntime({ auth: false })`
   without `deviceMode: false` throws (`core/runtime.ts`, pinned by
-  `runtime.test.ts` "refuses auth: false in device mode").
+  `runtime.e2e.test.ts` "refuses auth: false in device mode").
   `core/desktop.core.ts` forces auth on (`security.apple.test.ts`, desktop
   section).
 - With auth off, the server binds only a loopback address
@@ -95,7 +95,7 @@ review checks that both still exist and still say this.
   browsers, not a client on another machine.
 - `handoff.json` holds `{ origin, port, bootstrap }` only, and is written
   atomically (temp file + rename) with mode `0600` (`writeHandoffFile`,
-  pinned by `runtime.test.ts` "writes handoff.json atomically, owner-only").
+  pinned by `runtime.e2e.test.ts` "writes handoff.json atomically, owner-only").
 
 ### 2. HTTP serving (`core/server/static-file-server.ts`)
 
@@ -109,7 +109,7 @@ review checks that both still exist and still say this.
   only re-serves public files, sandboxed. The public mount also 404s any file
   whose real path is inside a gated directory mount, even one that became
   reachable after mounting (gated roots are resolved once and cached). Pinned
-  by `static-file-server.test.ts` ("refuses a gated directory mount inside or
+  by `static-file-server.e2e.test.ts` ("refuses a gated directory mount inside or
   equal to the public root, in either order", "folds case only where the
   filesystem does", "allows a gated root strictly around the public root…",
   "never serves a gated root through the public mount…"). Gated **file** mounts are not covered: see
@@ -120,20 +120,20 @@ review checks that both still exist and still say this.
   that descriptor, and re-verified after open (the path still resolves to
   itself and to the same `dev`/`ino`), so a symlink swapped in between check
   and open is refused. An unreadable file-mount target is a 404. Pinned by
-  `static-file-server.test.ts` ("refuses a file whose path is swapped for a
+  `static-file-server.e2e.test.ts` ("refuses a file whose path is swapped for a
   symlink after realpath").
 - Framework responses and custom routes carry `Referrer-Policy: no-referrer`
   and `X-Content-Type-Options: nosniff`; route responses start with them
   already set. With auth on, gated responses and routes also carry
   `Cross-Origin-Resource-Policy: same-origin`, `allowedOrigins` or not; with
   auth off (dev) it is left off so the Vite dev page can embed backend media.
-  Pinned by `static-file-server.test.ts` ("sends Referrer-Policy and nosniff
+  Pinned by `static-file-server.e2e.test.ts` ("sends Referrer-Policy and nosniff
   on every framework response and route", "keeps
   Cross-Origin-Resource-Policy: same-origin when allowedOrigins is set").
 - A route that fails after its response has ended is only logged (no second
   500, no destroyed socket), and a 500 for a failed route drops every header
   the handler had set (a half-written `Set-Cookie` never leaks). Pinned by
-  `static-file-server.test.ts` ("drops headers the handler set before
+  `static-file-server.e2e.test.ts` ("drops headers the handler set before
   answering its failure with a 500").
 - Only the public mount is app code. HTML from it gets the strict CSP
   (`cspFor`). Every other served file (file mounts and gated directory mounts)
@@ -361,7 +361,7 @@ All hosts: `ErrorCodes` in Kotlin and Swift match `core/messages`
   refuses any request with an `Origin` or a foreign `Host`, sends no CORS
   header, caps live instances (`DEFAULT_MAX_INSTANCES`, 32; 429 past it),
   cleans up a failed allocation, and answers a 500 that carries no exception
-  detail (pinned by `core/harness/supervisor.test.ts`).
+  detail (pinned by `core/harness/supervisor.e2e.test.ts`).
 
 ## Mechanical checks
 

@@ -1,5 +1,5 @@
 /**
- * Run: node --test .github/scripts/starter-changes-gate.test.mjs. Runs the starter workflow's `changes` gate on fixture commits, and checks both triggers list e2e/package.json.
+ * Run: node --test .github/scripts/starter-changes-gate.e2e.test.mjs. Runs the starter workflow's `changes` gate on fixture commits, and checks both triggers list e2e/package.json.
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
