@@ -9,9 +9,9 @@ on:
       - .github/scripts/starter-vote-journey.mjs
       - .github/scripts/starter-vote-phone-sync.ts
       - .github/scripts/starter-vote-native-sync.yaml
-      - .github/scripts/starter-two-phones.mjs
+      - .github/scripts/starter-two-phones.ts
       - .github/scripts/starter-two-phones.yaml
-      - .github/scripts/starter-two-phones.e2e.test.mjs
+      - .github/scripts/starter-two-phones.e2e.test.ts
       - .github/scripts/starter-android-main-activity.test.ts
       - .github/scripts/starter-changes-gate.e2e.test.ts
       - '.github/scripts/starter-ios-reload/**'
@@ -29,9 +29,9 @@ on:
       - .github/scripts/starter-vote-journey.mjs
       - .github/scripts/starter-vote-phone-sync.ts
       - .github/scripts/starter-vote-native-sync.yaml
-      - .github/scripts/starter-two-phones.mjs
+      - .github/scripts/starter-two-phones.ts
       - .github/scripts/starter-two-phones.yaml
-      - .github/scripts/starter-two-phones.e2e.test.mjs
+      - .github/scripts/starter-two-phones.e2e.test.ts
       - .github/scripts/starter-android-main-activity.test.ts
       - .github/scripts/starter-changes-gate.e2e.test.ts
       - '.github/scripts/starter-ios-reload/**'
@@ -83,7 +83,7 @@ jobs:
         # request leaves the starter alone. Any git error falls through to true.
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ] \
-            && git diff --quiet HEAD^1 HEAD -- examples/vote e2e/package.json examples/web/package.json examples/consumer-basic/package.json 'apps/*/package.json' package.json package-lock.json .github/workflows/starter.yml .github/scripts/starter-vote-phone-sync.ts .github/scripts/starter-vote-native-sync.yaml .github/scripts/starter-two-phones.mjs .github/scripts/starter-two-phones.yaml .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-ios-reload; then
+            && git diff --quiet HEAD^1 HEAD -- examples/vote e2e/package.json examples/web/package.json examples/consumer-basic/package.json 'apps/*/package.json' package.json package-lock.json .github/workflows/starter.yml .github/scripts/starter-vote-phone-sync.ts .github/scripts/starter-vote-native-sync.yaml .github/scripts/starter-two-phones.ts .github/scripts/starter-two-phones.yaml .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-ios-reload; then
             echo "starter=false" >> "$GITHUB_OUTPUT"
           else
             echo "starter=true" >> "$GITHUB_OUTPUT"
@@ -107,7 +107,7 @@ jobs:
         run: npm ci
 
       - name: Walk script tests
-        run: node --test .github/scripts/starter-two-phones.e2e.test.mjs .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-changes-gate.e2e.test.ts
+        run: node --test .github/scripts/starter-two-phones.e2e.test.ts .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-changes-gate.e2e.test.ts
 
       - name: Pack this PR's @ekrooh/bare
         if: github.event_name == 'pull_request'
@@ -327,7 +327,7 @@ jobs:
         timeout-minutes: 20
         env:
           TOPOLOGY: ${{ inputs.topology || 'H' }}
-        run: node .github/scripts/starter-two-phones.mjs "$STARTER_DIR" --topology "$TOPOLOGY"
+        run: node .github/scripts/starter-two-phones.ts "$STARTER_DIR" --topology "$TOPOLOGY"
 
       - name: Upload the Maestro output
         if: failure()
@@ -383,7 +383,7 @@ jobs:
         timeout-minutes: 65
         env:
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
-        run: node .github/scripts/starter-two-phones.mjs "$STARTER_DIR" --platform ios
+        run: node .github/scripts/starter-two-phones.ts "$STARTER_DIR" --platform ios
 
       - name: Show the app's sync and vote log
         if: failure()

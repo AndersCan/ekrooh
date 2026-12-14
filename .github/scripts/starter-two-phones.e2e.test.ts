@@ -1,16 +1,20 @@
-// Run: node --test .github/scripts/starter-two-phones.e2e.test.mjs
+// Run: node --test .github/scripts/starter-two-phones.e2e.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { stripTypeScriptTypes } from 'node:module';
 
-const source = fs.readFileSync(
-  new URL('./starter-two-phones.mjs', import.meta.url),
-  'utf8',
+const source = stripTypeScriptTypes(
+  fs.readFileSync(new URL('./starter-two-phones.ts', import.meta.url), 'utf8'),
 );
-const pick = (re) => source.match(re)[0];
+function pick(pattern: RegExp): string {
+  const found = source.match(pattern);
+  assert.ok(found);
+  return found[0];
+}
 const {
   logCommandTimes,
   developerPath,
@@ -48,14 +52,17 @@ test('a failed run keeps its screenshots and logs for the upload step', () => {
     ]),
   );
   fs.writeFileSync(path.join(run, 'logs', 'maestro.log'), 'log');
-  const logged = [];
+  const logged: string[] = [];
   const log = console.log;
   console.log = (line) => logged.push(line);
-  logCommandTimes(folder, 'emulator-5556', 'joinwait');
+  logCommandTimes(folder, { serial: 'emulator-5556', act: 'joinwait' });
   console.log = log;
   assert.ok(fs.existsSync(path.join(run, 'logs', 'maestro.log')));
   assert.ok(fs.existsSync(path.join(run, 'commands.json')));
-  assert.match(logged.join('\n'), /Phone sees the others: 150000 ms/);
+  assert.match(
+    logged.join('\n'),
+    /joinwait emulator-5556 Phone sees the others: 150000 ms/,
+  );
 });
 
 test('the join runs once: no standing retry around it', () => {
@@ -70,7 +77,7 @@ test('the join runs once: no standing retry around it', () => {
   // The one await must be the single Maestro run itself, not a helper that retries.
   assert.match(
     loop,
-    /await \(ios\s*\?\s*maestroIos\(serial, act, env\)\s*:\s*maestro\(serial, act, env\)\)/,
+    /await \(ios\s*\?\s*maestroIos\(serial, \{ act, env \}\)\s*:\s*maestro\(serial, \{ act, env \}\)\)/,
   );
 });
 
@@ -149,27 +156,37 @@ test('pickIphone skips a newer runtime that is not iOS', () => {
 
 test('installedIphone takes one available iPhone and skips iPads and unavailable ones', () => {
   const rt = 'com.apple.CoreSimulator.SimRuntime.iOS-26-0';
-  const device = (udid, name, isAvailable = true) => ({
-    udid,
-    name,
-    isAvailable,
-  });
+  interface DeviceOptions {
+    udid: string;
+    name: string;
+    isAvailable?: boolean;
+  }
+  function device(options: DeviceOptions) {
+    return {
+      udid: options.udid,
+      name: options.name,
+      isAvailable: options.isAvailable ?? true,
+    };
+  }
   const list = {
     devices: {
       [rt]: [
-        device('a', 'iPad Pro'),
-        device('b', 'iPhone 17', false),
-        device('c', 'iPhone 17 Pro'),
-        device('d', 'iPhone 17 Pro Max'),
-        device('e', 'iPhone Air'),
+        device({ udid: 'a', name: 'iPad Pro' }),
+        device({ udid: 'b', name: 'iPhone 17', isAvailable: false }),
+        device({ udid: 'c', name: 'iPhone 17 Pro' }),
+        device({ udid: 'd', name: 'iPhone 17 Pro Max' }),
+        device({ udid: 'e', name: 'iPhone Air' }),
       ],
     },
   };
-  assert.equal(installedIphone(list, rt).udid, 'c');
-  assert.equal(installedIphone(list, 'missing'), undefined);
-  list.devices[rt].push(device('f', 'iPhone 16e'), device('g', 'iPhone 17'));
+  assert.equal(installedIphone(list, { runtime: rt }).udid, 'c');
+  assert.equal(installedIphone(list, { runtime: 'missing' }), undefined);
+  list.devices[rt].push(
+    device({ udid: 'f', name: 'iPhone 16e' }),
+    device({ udid: 'g', name: 'iPhone 17' }),
+  );
   assert.equal(
-    installedIphone(list, rt).udid,
+    installedIphone(list, { runtime: rt }).udid,
     'f',
     'a base model comes before Pro, Max and Air',
   );
@@ -182,10 +199,11 @@ test('the developer path is the total minus the Maestro start-up', () => {
 
 test('logCommandTimes returns the summed command durations', () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'maestro-sum-'));
-  for (const [name, ms] of [
+  const sized: [string, number][] = [
     ['a', 1500],
     ['b', 2500],
-  ]) {
+  ];
+  for (const [name, ms] of sized) {
     fs.mkdirSync(path.join(folder, name));
     fs.writeFileSync(
       path.join(folder, name, 'commands.json'),
@@ -197,24 +215,38 @@ test('logCommandTimes returns the summed command durations', () => {
       ]),
     );
   }
+  const logged: string[] = [];
   const log = console.log;
-  console.log = () => {};
+  console.log = (line) => logged.push(line);
   try {
-    assert.equal(logCommandTimes(folder, 's', 'act'), 4000);
+    assert.equal(logCommandTimes(folder, { serial: 's', act: 'act' }), 4000);
   } finally {
     console.log = log;
   }
+  assert.deepEqual(logged, ['    act s a: 1500 ms', '    act s b: 2500 ms']);
 });
 
 test('harness time adds each run up and never counts a negative share', () => {
-  assert.equal(addHarness(0, 5000, 3000), 2000);
-  assert.equal(addHarness(2000, 6000, 1000), 7000);
-  assert.equal(addHarness(2000, 1000, 4000), 2000);
+  assert.equal(addHarness({ total: 0, runMs: 5000, commandsMs: 3000 }), 2000);
+  assert.equal(
+    addHarness({ total: 2000, runMs: 6000, commandsMs: 1000 }),
+    7000,
+  );
+  assert.equal(
+    addHarness({ total: 2000, runMs: 1000, commandsMs: 4000 }),
+    2000,
+  );
 });
 
 test('the developer path line is printed on iOS only', () => {
-  assert.equal(developerLine(true, 500, 100_000), 'developer path 400 s');
-  assert.equal(developerLine(false, 500, 100_000), undefined);
+  assert.equal(
+    developerLine({ isIos: true, totalSeconds: 500, harness: 100_000 }),
+    'developer path 400 s',
+  );
+  assert.equal(
+    developerLine({ isIos: false, totalSeconds: 500, harness: 100_000 }),
+    undefined,
+  );
 });
 
 test('a hung launch logs its output and only the two Simulators', () => {
@@ -225,13 +257,12 @@ test('a hung launch logs its output and only the two Simulators', () => {
     '    iPhone 17 (CCC-3) (Shutdown)',
   ].join('\n');
   assert.deepEqual(
-    launchDump(
-      'BBB-2',
-      ['waiting'],
-      { stdout: list },
-      ['AAA-1', 'BBB-2'],
-      ['Load Avg: 9.1'],
-    ),
+    launchDump('BBB-2', {
+      launchLines: ['waiting'],
+      listed: { stdout: list },
+      udids: ['AAA-1', 'BBB-2'],
+      load: ['Load Avg: 9.1'],
+    }),
     [
       '--- launch on BBB-2 ---',
       'waiting',
@@ -246,12 +277,11 @@ test('a hung launch logs its output and only the two Simulators', () => {
 
 test('a timed-out device list shows the error instead of an empty section', () => {
   assert.deepEqual(
-    launchDump(
-      'BBB-2',
-      ['waiting'],
-      { error: new Error('spawnSync ETIMEDOUT') },
-      ['AAA-1', 'BBB-2'],
-    ),
+    launchDump('BBB-2', {
+      launchLines: ['waiting'],
+      listed: { error: new Error('spawnSync ETIMEDOUT') },
+      udids: ['AAA-1', 'BBB-2'],
+    }),
     [
       '--- launch on BBB-2 ---',
       'waiting',
@@ -270,7 +300,7 @@ test('an adb call to a device that never comes is stopped, so the failure report
     '#!/bin/sh\necho "- waiting for device -" >&2\nexec sleep 30\n',
     { mode: 0o755 },
   );
-  const adbSource = pick(/const adb = [\s\S]*?\n  }\);\n/).replace(
+  const adbSource = pick(/function adb[\s\S]*?\n}\n/).replace(
     'ADB_LIMIT_MS',
     '300',
   );
