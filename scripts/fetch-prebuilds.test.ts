@@ -1,23 +1,30 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Pins the archive checks in fetch-prebuilds.mjs (G-9). The script is plain
-// JS; a non-literal dynamic import keeps tsc from asking for declarations.
-const modUrl = new URL('./fetch-prebuilds.mjs', import.meta.url).href;
+// Pins the archive checks in fetch-prebuilds.ts (G-9).
+const modUrl = new URL('./fetch-prebuilds.ts', import.meta.url).href;
 const mod = await import(modUrl);
 
 describe('fetch-prebuilds archive checks', () => {
   it('fails closed on a placeholder, missing or wrong SHA-256', () => {
     const real = 'a'.repeat(64);
-    expect(() => mod.verifySha256('x', undefined, real)).toThrow(
-      /no real SHA-256/,
-    );
-    expect(() => mod.verifySha256('x', 'TODO', real)).toThrow(
-      /no real SHA-256/,
-    );
-    expect(() => mod.verifySha256('x', 'b'.repeat(64), real)).toThrow(/FAILED/);
-    expect(() => mod.verifySha256('x', real.toUpperCase(), real)).not.toThrow();
+    expect(() =>
+      mod.verifySha256({ name: 'x', expected: undefined, actual: real }),
+    ).toThrow(/no real SHA-256/);
+    expect(() =>
+      mod.verifySha256({ name: 'x', expected: 'TODO', actual: real }),
+    ).toThrow(/no real SHA-256/);
+    expect(() =>
+      mod.verifySha256({ name: 'x', expected: 'b'.repeat(64), actual: real }),
+    ).toThrow(/FAILED/);
+    expect(() =>
+      mod.verifySha256({
+        name: 'x',
+        expected: real.toUpperCase(),
+        actual: real,
+      }),
+    ).not.toThrow();
   });
 
   it('refuses entries that escape the target dir', () => {
@@ -136,22 +143,23 @@ describe('fetch-prebuilds download', () => {
     arrayBuffer: async () => new TextEncoder().encode(text).buffer,
   });
   const status = (code: number) => ({ ok: false, status: code });
-  const run = (answers: Record<string, unknown[]>) => {
+  function run(answers: Record<string, unknown[]>) {
     const calls: string[] = [];
-    const fetchImpl = async (url: string) => {
+    const logs: string[] = [];
+    function fetchImpl(url: string) {
       calls.push(url);
       const next = answers[url]?.shift();
       if (next instanceof Error) throw next;
       return next ?? status(404);
-    };
+    }
     const result = mod.downloadAsset({
       ...args,
       fetchImpl,
       sleep: async () => {},
-      log: () => {},
+      log: (message: string) => logs.push(message),
     });
-    return { calls, result };
-  };
+    return { calls, logs, result };
+  }
 
   it('retries the download URL on 5xx and network errors', async () => {
     const { calls, result } = run({
@@ -171,6 +179,58 @@ describe('fetch-prebuilds download', () => {
     });
     expect((await result).toString()).toBe('zip');
     expect(calls.slice(-2)).toEqual([api, assetApi]);
+  });
+
+  it('reports a thrown Error by its own message when retrying', async () => {
+    const { logs, result } = run({
+      [direct]: [new Error('fetch failed'), bytes('zip')],
+    });
+    expect((await result).toString()).toBe('zip');
+    expect(logs).toEqual([
+      `Fetching ${direct} ...`,
+      `  GET ${direct} -> fetch failed; retrying in 2 s`,
+    ]);
+  });
+
+  it('hands the direct failure message to the API fallback unchanged', async () => {
+    const { logs, result } = run({
+      [direct]: [status(404)],
+      [api]: [bytes(JSON.stringify({ assets: [] }))],
+    });
+    await expect(result).rejects.toThrow(/no asset a\.zip/);
+    expect(logs).toEqual([
+      `Fetching ${direct} ...`,
+      `GET ${direct} -> HTTP 404; trying the GitHub API (${api}) ...`,
+    ]);
+  });
+
+  it('waits the default retry delay before the next attempt', async () => {
+    vi.useFakeTimers();
+    try {
+      const calls: string[] = [];
+      function fetchImpl(url: string) {
+        calls.push(url);
+        return url === direct
+          ? status(504)
+          : bytes(JSON.stringify({ assets: [] }));
+      }
+      const settled = mod
+        .downloadAsset({ ...args, fetchImpl, log: () => {} })
+        .then(
+          () => 'resolved',
+          (err: Error) => err.message,
+        );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(calls).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(calls).toHaveLength(2);
+      await vi.runAllTimersAsync();
+      expect(await settled).toBe(`Release v1 of o/r has no asset a.zip`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not retry a 404 and fails when the API has no such asset', async () => {

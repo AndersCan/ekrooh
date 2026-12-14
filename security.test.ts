@@ -1012,7 +1012,7 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     for (const p of [
       '/.github/',
       '/scripts/prebuilds.lock.json',
-      '/scripts/fetch-prebuilds.mjs',
+      '/scripts/fetch-prebuilds.ts',
       '/security.test.ts',
       '/Package.swift',
       '/docs/security.md',
@@ -1039,7 +1039,7 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     }
     // One source of truth: the script hardcodes no version or repo.
     const script = fs.readFileSync(
-      path.join(ROOT, 'scripts/fetch-prebuilds.mjs'),
+      path.join(ROOT, 'scripts/fetch-prebuilds.ts'),
       'utf8',
     );
     expect(script).not.toContain(lock.version);

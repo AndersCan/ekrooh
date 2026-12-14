@@ -56,7 +56,7 @@ ADR 0003 hardened the loopback server for device mode. Three gaps remained:
   run with no `mode=dev`, or `createWorkletRuntime` without `storage`), that
   inject `window.__ekrooh.token`, or that log in with the raw token. Dev
   runners must pass `mode=dev` and their page origins (`scripts/dev-bare.ts`
-  and `examples/consumer-basic/scripts/boot-worklet.mjs` do). This ships in a
+  and `examples/consumer-basic/scripts/boot-worklet.ts` do). This ships in a
   major release.
 - `WorkletRuntimeOptions.allowedOrigins` and `LoopbackServerOptions.allowedOrigins`
   are new (additive). `getIPC()` now returns `null` without a host.

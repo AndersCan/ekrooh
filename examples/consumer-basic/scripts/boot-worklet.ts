@@ -6,15 +6,15 @@
  * it.
  *
  * Usage:
- *   node scripts/boot-worklet.mjs [--watch] [--bundle-only] [--web-assets <dir>]
+ *   node scripts/boot-worklet.ts [--watch] [--bundle-only] [--web-assets <dir>]
  *
  * `--web-assets <dir>` points the worklet at a built web app, which its
  * loopback server serves at `/` — the on-device same-origin topology
  * (docs hosts/testing.mdx). `CONSUMER_BASIC_PORT` overrides the dev/e2e port
  * (default 8080).
  */
-import { build, context } from 'esbuild';
-import { spawn } from 'node:child_process';
+import { build, type BuildOptions, context } from 'esbuild';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,7 +46,7 @@ const appArgs = [
 if (webAssets) appArgs.push('--web-assets', webAssets);
 appArgs.push('--port', port);
 
-const buildOptions = {
+const buildOptions: BuildOptions = {
   entryPoints: [entry],
   outfile,
   bundle: true,
@@ -56,21 +56,21 @@ const buildOptions = {
   logLevel: 'info',
 };
 
-let bareProcess = null;
-let restartTimer = null;
+let bareProcess: ChildProcess | undefined;
+let restartTimer: NodeJS.Timeout | undefined;
 let shuttingDown = false;
 let restartChain = Promise.resolve();
 let lastRestartAt = 0;
 
-function log(message) {
+function log(message: string) {
   console.log(`[consumer-basic] ${message}`);
 }
 
-function stopBare() {
-  return new Promise((resolve) => {
+function stopBare(): Promise<void> {
+  return new Promise<void>((resolve) => {
     if (!bareProcess) return resolve();
     const processToStop = bareProcess;
-    bareProcess = null;
+    bareProcess = undefined;
     let finished = false;
 
     const finish = () => {
