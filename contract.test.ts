@@ -51,7 +51,8 @@ vi.mock('bare-ws', async () => ({
 }));
 
 /** Framework-core source: every `.ts` module under these roots (a root may be
- * a single file) ships a co-located `*.test.ts`. Entry points and generated
+ * a single file) ships a co-located `*.test.ts` (or `*.e2e.test.ts` when its
+ * tests need real files or processes). Entry points and generated
  * bundles (`core/*.core.ts`, `*.gen.js`) are outside the roots on purpose. */
 const FRAMEWORK_CORE_ROOTS = [
   'core/messages',
@@ -193,8 +194,9 @@ describe('presence manifest', () => {
       for (const file of listSourceFiles(root)) {
         const rel = path.relative('.', file).split(path.sep).join('/');
         if (EXEMPT[rel]) continue;
-        const sibling = file.replace(/\.ts$/, '.test.ts');
-        if (!fs.existsSync(sibling)) missing.push(rel);
+        const unit = file.replace(/\.ts$/, '.test.ts');
+        const e2e = file.replace(/\.ts$/, '.e2e.test.ts');
+        if (!fs.existsSync(unit) && !fs.existsSync(e2e)) missing.push(rel);
       }
     }
     expect(missing).toEqual([]);
