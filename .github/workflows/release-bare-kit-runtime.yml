@@ -79,7 +79,7 @@ jobs:
         # Hash-checked against scripts/prebuilds.lock.json. No npm install:
         # the fetch script uses only Node built-ins and the public release URL.
         if: steps.exists.outputs.published != 'true'
-        run: node scripts/fetch-prebuilds.mjs
+        run: node scripts/fetch-prebuilds.ts
 
       - name: Build, check and stage the runtime AAR (unsigned, local)
         if: steps.exists.outputs.published != 'true'

@@ -34,7 +34,7 @@ export default defineConfig({
 
   webServer: {
     command:
-      'npm run build:web && node scripts/boot-worklet.mjs --web-assets dist/web',
+      'npm run build:web && node scripts/boot-worklet.ts --web-assets dist/web',
     url: `http://127.0.0.1:${port}/`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

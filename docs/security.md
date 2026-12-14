@@ -301,7 +301,7 @@ section):
 All hosts: `ErrorCodes` in Kotlin and Swift match `core/messages`
 (`error-codes-parity.test.ts`).
 
-### 6. Build and release (`.github/workflows/`, `scripts/fetch-prebuilds.mjs`)
+### 6. Build and release (`.github/workflows/`, `scripts/fetch-prebuilds.ts`)
 
 - Every action (workflows, templates, local actions) is pinned to a full
   commit SHA with a matching version comment. No workflow uses
