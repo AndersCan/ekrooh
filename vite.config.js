@@ -1,8 +1,11 @@
 import { defineConfig } from 'vite-plus';
 import { fileURLToPath } from 'node:url';
 
-const bareStub = (name) =>
-  fileURLToPath(new URL(`./test/bare-stubs/stub-${name}.mjs`, import.meta.url));
+function bareStub(name) {
+  return fileURLToPath(
+    new URL(`./test/bare-stubs/stub-${name}.ts`, import.meta.url),
+  );
+}
 
 export default defineConfig({
   staged: {

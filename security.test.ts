@@ -813,9 +813,9 @@ describe('CI and release invariants (docs/security.md §6)', () => {
       (st) => st.name === 'OSV-Scanner (every npm lockfile)',
     );
     const pruneLine =
-      'node scripts/vuln-scan/lockfile-without.mjs package-lock.json apps/docs';
+      'node scripts/vuln-scan/lockfile-without.ts package-lock.json apps/docs';
     const prunes = steps.filter((st) =>
-      st.run?.includes('lockfile-without.mjs'),
+      st.run?.includes('lockfile-without.ts'),
     );
     expect({
       required: osv !== undefined,
