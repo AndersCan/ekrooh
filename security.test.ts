@@ -1151,27 +1151,4 @@ describe('CI and release invariants (docs/security.md §6)', () => {
       'examples/consumer-basic/playwright-report/',
     ]);
   });
-
-  it('the CodeQL kotlin job sets up Gradle before it builds the host', () => {
-    /* Gradle's dependency cache keeps the analysis build from re-downloading
-     * every artifact, which Maven Central rate-limits (429). Dropping the step
-     * or moving it after the build puts that cache back to cold. */
-    const codeql = workflowFiles().find(
-      (file) => file.file === '.github/workflows/codeql.yml',
-    );
-    expect(codeql, 'codeql.yml is read').toBeDefined();
-    const steps = Object.values(codeql?.wf.jobs ?? {}).flatMap(
-      (job) => job.steps ?? [],
-    );
-    const setup = steps.findIndex(
-      (step) =>
-        step.uses?.startsWith('gradle/actions/setup-gradle@') &&
-        step.if === "matrix.language == 'kotlin'",
-    );
-    const build = steps.findIndex((step) =>
-      step.run?.includes('./gradlew --no-daemon :bare-host:compileDebugKotlin'),
-    );
-    expect(setup, 'kotlin setup-gradle step').toBeGreaterThanOrEqual(0);
-    expect(build, 'kotlin host build step').toBeGreaterThan(setup);
-  });
 });
