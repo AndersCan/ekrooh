@@ -107,7 +107,7 @@ jobs:
         run: npm ci
 
       - name: Walk script tests
-        run: node --test .github/scripts/starter-two-phones.e2e.test.mjs .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-changes-gate.e2e.test.ts
+        run: node --test .github/scripts/starter-two-phones.e2e.test.mjs .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-changes-gate.e2e.test.ts .github/scripts/starter-ios-journey.test.mjs
 
       - name: Pack this PR's @ekrooh/bare
         if: github.event_name == 'pull_request'
