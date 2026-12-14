@@ -48,13 +48,13 @@ const stdoutLog = openSync(path.join(baseDir, 'harness.stdout.log'), 'a');
 const stderrLog = openSync(path.join(baseDir, 'harness.stderr.log'), 'a');
 const debugLog = openSync(path.join(baseDir, 'harness.run.log'), 'a');
 const stamp = () => new Date().toISOString();
-const dbg = (message) => {
+function dbg(message: string) {
   try {
     writeSync(debugLog, `${stamp()} ${message}\n`);
   } catch {
     // best-effort logging
   }
-};
+}
 
 dbg(`starting: bare=${bareExecutable} entry=${entry} port=${port}`);
 
@@ -76,7 +76,8 @@ child.on('exit', (code, signal) => {
   process.exit(code ?? 0);
 });
 
-for (const signal of ['SIGINT', 'SIGTERM']) {
+const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM'];
+for (const signal of signals) {
   process.on(signal, () => {
     child.kill(signal);
   });

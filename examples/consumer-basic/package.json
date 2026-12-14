@@ -9,7 +9,7 @@
     "dev:worklet": "node scripts/boot-worklet.mjs --watch",
     "build:web": "vp build",
     "build:worklet": "node scripts/boot-worklet.mjs --bundle-only",
-    "test:e2e": "node ../../scripts/playwright-local-browsers.mjs test --config examples/consumer-basic/playwright.config.ts"
+    "test:e2e": "node ../../scripts/playwright-local-browsers.ts test --config examples/consumer-basic/playwright.config.ts"
   },
   "dependencies": {
     "@ekrooh/bare": "file:../..",

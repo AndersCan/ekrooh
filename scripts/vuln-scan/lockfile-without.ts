@@ -3,25 +3,43 @@
  * Drops from an npm lockfile (v3) every package that only a left-out
  * workspace needs, so the required vuln scan covers what the other
  * workspaces and the root install. Run in CI on a throwaway checkout:
- *   node scripts/vuln-scan/lockfile-without.mjs package-lock.json apps/docs
+ *   node scripts/vuln-scan/lockfile-without.ts package-lock.json apps/docs
  */
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const DEP_FIELDS = [
+type DepField =
+  | 'dependencies'
+  | 'optionalDependencies'
+  | 'peerDependencies'
+  | 'devDependencies';
+
+const DEP_FIELDS: DepField[] = [
   'dependencies',
   'optionalDependencies',
   'peerDependencies',
   'devDependencies',
 ];
 
+type PackageEntry = {
+  link?: boolean;
+  resolved?: string;
+  version?: string;
+  workspaces?: string[];
+} & Partial<Record<DepField, Record<string, string>>>;
+
+interface Lockfile {
+  packages: Record<string, PackageEntry>;
+  [field: string]: unknown;
+}
+
 /**
  * The lockfile key Node resolves `name` to from the package at `from`.
- * @param {Record<string, object>} packages
- * @param {{ from: string, name: string }} options
- * @returns {string | undefined}
  */
-function resolveKey(packages, options) {
+function resolveKey(
+  packages: Record<string, PackageEntry>,
+  options: ResolveKeyOptions,
+): string | undefined {
   let dir = options.from;
   for (;;) {
     const key =
@@ -35,29 +53,33 @@ function resolveKey(packages, options) {
   }
 }
 
-/**
- * @typedef {object} PruneOptions
- * @property {string} without Workspace path to leave out, e.g. `apps/docs`.
- */
+interface PruneOptions {
+  /** Workspace path to leave out, e.g. `apps/docs`. */
+  without: string;
+}
+
+interface ResolveKeyOptions {
+  from: string;
+  name: string;
+}
 
 /**
  * A copy of `lock` holding only the packages the root and the other
  * workspaces reach.
- * @param {{ packages: Record<string, Record<string, unknown>> }} lock
- * @param {PruneOptions} options
  */
-export function lockfileWithout(lock, options) {
+export function lockfileWithout(
+  lock: Lockfile,
+  options: PruneOptions,
+): Lockfile {
   const { packages } = lock;
-  /** @param {string} key */
-  function isLeftOut(key) {
+  function isLeftOut(key: string) {
     return key === options.without;
   }
   const queue = Object.keys(packages).filter(
     (key) => !key.includes('node_modules/') && !isLeftOut(key),
   );
   const kept = new Set(queue);
-  while (queue.length > 0) {
-    const from = queue.pop();
+  for (let from = queue.pop(); from !== undefined; from = queue.pop()) {
     const entry = packages[from];
     const target = entry.link === true ? String(entry.resolved) : undefined;
     if (target !== undefined) {
@@ -87,12 +109,10 @@ export function lockfileWithout(lock, options) {
 function main() {
   const [file, without] = process.argv.slice(2);
   if (file === undefined || without === undefined) {
-    console.error(
-      'usage: lockfile-without.mjs <package-lock.json> <workspace>',
-    );
+    console.error('usage: lockfile-without.ts <package-lock.json> <workspace>');
     process.exit(2);
   }
-  const lock = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const lock: Lockfile = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!(without in lock.packages)) {
     console.error(`${file} has no workspace ${without}`);
     process.exit(1);

@@ -1,8 +1,6 @@
 import { expect, it } from 'vite-plus/test';
 
-// The script is plain JS; a non-literal dynamic import keeps tsc from asking for declarations.
-const moduleUrl = new URL('./lockfile-without.mjs', import.meta.url).href;
-const { lockfileWithout } = await import(moduleUrl);
+import { lockfileWithout } from './lockfile-without.ts';
 
 const lock = {
   lockfileVersion: 3,

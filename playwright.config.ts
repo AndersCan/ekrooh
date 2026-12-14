@@ -6,10 +6,10 @@ import { defineConfig, devices } from '@playwright/test';
 const configDir = path.dirname(fileURLToPath(import.meta.url));
 
 /**
- * Hermetic browser directory under the repo (gitignored). Always set this path
- * here so it matches `scripts/playwright-local-browsers.mjs` even if the parent
+ * Hermetic browser directory under the repo (gitignored). Set this path
+ * so it matches `scripts/playwright-local-browsers.ts` even if the parent
  * environment preset PLAYWRIGHT_BROWSERS_PATH (e.g. Cursor sandbox) to another
- * location — note that playwright-core reads this env when it first loads, so
+ * location — playwright-core reads this env when it first loads, so
  * npm scripts must run via that wrapper before the CLI starts.
  *
  * @see https://playwright.dev/docs/browsers#hermetic-install

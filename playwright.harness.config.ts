@@ -8,7 +8,7 @@ const configDir = path.dirname(fileURLToPath(import.meta.url));
 /**
  * Hermetic browser directory under the repo (gitignored). Mirrors
  * `playwright.config.ts` — always set before playwright-core imports, so this
- * must run via `scripts/playwright-local-browsers.mjs`.
+ * must run via `scripts/playwright-local-browsers.ts`.
  *
  * @see https://playwright.dev/docs/browsers#hermetic-install
  */

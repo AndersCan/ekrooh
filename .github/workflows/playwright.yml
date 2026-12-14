@@ -56,7 +56,7 @@ jobs:
         run: npm ci
       - name: Install Playwright Chromium
         # On Linux, --with-deps installs apt libraries the browser needs.
-        # Uses repo-local .playwright-browsers (see scripts/playwright-local-browsers.mjs).
+        # Uses repo-local .playwright-browsers (see scripts/playwright-local-browsers.ts).
         run: npm run playwright:install -- --with-deps
       - name: Run Playwright tests (mock transport)
         run: npm run test:e2e:web

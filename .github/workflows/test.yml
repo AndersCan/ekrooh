@@ -483,7 +483,7 @@ jobs:
       - name: Leave the docs site out of the root lockfile
         # Drops the packages only apps/docs needs, on this throwaway checkout,
         # so the required scan below covers everything else that installs.
-        run: node scripts/vuln-scan/lockfile-without.mjs package-lock.json apps/docs
+        run: node scripts/vuln-scan/lockfile-without.ts package-lock.json apps/docs
 
       - name: npm audit (high+)
         # Fail closed on high-severity advisories in the npm lockfile. Runs
