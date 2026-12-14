@@ -281,11 +281,18 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Restore the emulator system image cache
+        id: system-image-cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ env.ANDROID_HOME }}/system-images/android-35/google_apis/x86_64
+          key: emulator-image-android-35-google_apis-x86_64-v1
+
       - name: Install the emulator system image
         # sdkmanager can print "Error reading Zip content" for a truncated
         # download and still exit 0, leaving the emulator with no system
-        # image. Fail here on that, so the runner step below never starts
-        # without an intact image. No retry: see the script header.
+        # image. The script fails the step on that and deletes the copy, so a
+        # bad image is never cached. A cache hit is checked the same way.
         run: |
           scripts/install-emulator-image.test.sh
           scripts/install-emulator-image.sh
