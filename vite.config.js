@@ -34,6 +34,8 @@ export default defineConfig({
   test: {
     root: '.',
     include: ['**/*.test.ts'],
+    // Throwaway config folders: tests never reach real ~/.config or ~/.claude.
+    globalSetup: ['./scripts/isolate-test-home.ts'],
     // The `bare-*` builtins only exist in the Bare runtime; vitest runs in
     // plain Node. Map them to Node equivalents once here so every suite can
     // load (per-file vi.mock stubs remain valid and win where present).
