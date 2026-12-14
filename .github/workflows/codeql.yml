@@ -88,14 +88,7 @@ jobs:
 
       - name: Build Kotlin host for analysis (kotlin)
         if: matrix.language == 'kotlin'
-        # Maven Central and Google rate-limit (HTTP 429) cold dependency
-        # resolution, so retry with a pause before failing the job.
-        run: |
-          for attempt in 1 2 3; do
-            ./gradlew --no-daemon :bare-host:compileDebugKotlin && exit 0
-            [ "$attempt" -lt 3 ] && sleep 90
-          done
-          exit 1
+        run: ./gradlew --no-daemon :bare-host:compileDebugKotlin
 
       - name: Autobuild (javascript-typescript)
         if: matrix.language == 'javascript-typescript'
