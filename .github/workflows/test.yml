@@ -281,6 +281,26 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Install the emulator system image
+        # sdkmanager can print "Error reading Zip content" for a truncated
+        # download and still exit 0, leaving the emulator with no system
+        # image. Install it here with retries, so the runner step below only
+        # finds an intact image.
+        run: |
+          image="$ANDROID_HOME/system-images/android-35/google_apis/x86_64"
+          for attempt in 1 2 3; do
+            (yes || true) | sdkmanager --licenses > /dev/null 2>&1 || true
+            sdkmanager --install 'system-images;android-35;google_apis;x86_64' --channel=0 > "$RUNNER_TEMP/sdk-install.log" 2>&1 || true
+            if ! grep -q "An error occurred" "$RUNNER_TEMP/sdk-install.log" && [ -f "$image/system.img" ]; then
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/sdk-install.log"
+            echo "::warning::system image install attempt $attempt was incomplete; retrying"
+            rm -rf "$image"
+            sleep 15
+          done
+          exit 1
+
       - name: Run the on-device p2p verify instrumentation test (issue #41)
         # Boots `core/p2p-verify.core.ts` on an Android emulator in `mode=self`
         # (self-contained corestore/hyperdrive smoke): proves the p2p native
