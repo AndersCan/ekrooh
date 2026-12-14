@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   afterEach,
@@ -16,6 +14,7 @@ import {
   type SwarmPort,
 } from './sync-engine';
 import { roomProof, topicForInvite } from './invite';
+import { createFakeSyncFiles, type FakeSyncFiles } from './fake-sync-files';
 
 type Handler = (...args: never[]) => void;
 
@@ -621,17 +620,18 @@ describe('sync engine liveness', () => {
 });
 
 describe('sync engine saved value', () => {
-  let dir: string;
-  beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-values-'));
-  });
-  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const dir = '/fake/storage';
   const valuesFile = () => path.join(dir, 'ekrooh-sync-values.json');
+  const stored = () => files.texts.get(valuesFile()) ?? '';
+  let files: FakeSyncFiles;
+  beforeEach(() => {
+    files = createFakeSyncFiles();
+  });
   const start = (storage: string = dir) => {
     const s = new FakeSwarm();
     const [error, made] = createSyncWith<Counts>(
       { parse, storage },
-      { createSwarm: () => s },
+      { createSwarm: () => s, files },
     );
     expect(error).toBeNull();
     return { swarm: s, sync: made! };
@@ -679,17 +679,17 @@ describe('sync engine saved value', () => {
       line({ coffee: 1 }),
     );
     await a.sync.close();
-    expect(fs.existsSync(valuesFile())).toBe(false);
+    expect(files.texts.has(valuesFile())).toBe(false);
     expect(start().sync.values()).toEqual([]);
   });
 
   it('starts empty and warns on a corrupt file', () => {
-    fs.writeFileSync(valuesFile(), '{nope');
+    files.texts.set(valuesFile(), '{nope');
     const a = start();
     expect(a.sync.values()).toEqual([]);
     expect(logs.some((l) => l.includes('is unreadable'))).toBe(true);
     expect(a.sync.publish({ tea: 1 })[0]).toBeNull();
-    expect(JSON.parse(fs.readFileSync(valuesFile(), 'utf8'))).toEqual({
+    expect(JSON.parse(stored())).toEqual({
       version: 1,
       self: { tea: 1 },
     });
@@ -701,7 +701,7 @@ describe('sync engine saved value', () => {
     ['no value', { version: 1 }],
     ['a non-object', 5],
   ])('starts empty for %s', (_name, content) => {
-    fs.writeFileSync(valuesFile(), JSON.stringify(content));
+    files.texts.set(valuesFile(), JSON.stringify(content));
     expect(start().sync.values()).toEqual([]);
     expect(logs.some((l) => l.includes('is unreadable'))).toBe(true);
   });
@@ -717,8 +717,7 @@ describe('sync engine saved value', () => {
     const code = a.sync.invite();
     const conn = enter({ conn: a.swarm.connect(2), code });
     const before = conn.written.length;
-    fs.rmSync(valuesFile());
-    fs.mkdirSync(`${valuesFile()}.tmp`);
+    files.failWrites = true;
     const [error] = a.sync.publish({ tea: 2 });
     expect(error?.code).toBe('sync/save-failed');
     expect(a.sync.values()[0]?.value).toEqual({ tea: 1 });
@@ -733,19 +732,19 @@ describe('sync engine saved value', () => {
   it('does not touch the disk without storage', () => {
     const a = start('');
     expect(a.sync.publish({ tea: 1 })[0]).toBeNull();
-    expect(fs.readdirSync(dir)).toEqual([]);
-    expect(fs.existsSync('ekrooh-sync-values.json')).toBe(false);
+    expect(files.writes).toEqual([]);
+    expect(files.texts.size).toBe(0);
   });
 
   it('drops a restored value it cannot send', () => {
-    fs.writeFileSync(
+    files.texts.set(
       valuesFile(),
       JSON.stringify({ version: 1, self: { tea: 1 } }),
     );
     const s = new FakeSwarm();
     const [error, made] = createSyncWith<Counts>(
       { parse: () => ({ tea: 1n }) as never, storage: dir },
-      { createSwarm: () => s },
+      { createSwarm: () => s, files },
     );
     expect(error).toBeNull();
     if (made === null) throw new Error('expected a sync');
@@ -758,6 +757,6 @@ describe('sync engine saved value', () => {
     const a = start();
     const [error] = a.sync.publish({ tea: 1n as never });
     expect(error).not.toBeNull();
-    expect(fs.existsSync(valuesFile())).toBe(false);
+    expect(files.texts.has(valuesFile())).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import path from 'bare-path';
 import { err, ok } from '../messages/errors';
 import type { CoreError, Either } from '../messages/types';
-import type { SyncFiles } from './sync-files';
+import { replaceText, type SyncFiles } from './sync-files';
 
 const FILE_NAME = 'ekrooh-sync-values.json';
 
@@ -19,11 +19,9 @@ export function loadSelfValue<T>(
   if (storage === undefined || storage === '') return undefined;
   const file = path.join(storage, FILE_NAME);
   const { parse } = options;
-  let text: string;
-  try {
-    text = options.files.readText(file);
-  } catch (error) {
-    if ((error as { code?: string }).code !== 'ENOENT') {
+  const [readError, text] = options.files.readText(file);
+  if (readError) {
+    if (readError.code !== 'ENOENT') {
       console.warn(`[sync] could not read ${file}; starting without it`);
     }
     return undefined;
@@ -56,14 +54,16 @@ export function saveSelfValue(
 ): Either<CoreError, true> {
   if (storage === undefined || storage === '') return ok(true);
   const file = path.join(storage, FILE_NAME);
-  const tmp = `${file}.tmp`;
+  let text: string;
   try {
-    const text = JSON.stringify({ version: 1, self: options.value });
-    options.files.writeText(tmp, { text });
-    options.files.rename(tmp, { destination: file });
-    return ok(true);
-  } catch (error) {
+    text = JSON.stringify({ version: 1, self: options.value });
+  } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : String(error);
     return err('sync/save-failed', `Could not save ${file}: ${reason}`);
   }
+  const [error] = replaceText(options.files, file, text);
+  if (error) {
+    return err('sync/save-failed', `Could not save ${file}: ${error.message}`);
+  }
+  return ok(true);
 }

@@ -3,7 +3,7 @@ import crypto from 'bare-crypto';
 import { err, ok } from '../messages/errors';
 import type { CoreError, Either } from '../messages/types';
 import { createInviteCode } from './invite';
-import type { SyncFiles } from './sync-files';
+import { replaceText, type SyncFiles } from './sync-files';
 
 export type SyncState = { version: 1; seed: string; room: string };
 
@@ -23,11 +23,9 @@ function readRaw(
   file: string,
   files: SyncFiles,
 ): { found: boolean; text: string } {
-  try {
-    return { found: true, text: files.readText(file) };
-  } catch {
-    return { found: false, text: '' };
-  }
+  const [error, text] = files.readText(file);
+  if (error) return { found: false, text: '' };
+  return { found: true, text };
 }
 
 export interface LoadSyncStateOptions {
@@ -98,16 +96,15 @@ export function saveSyncState(
 ): boolean {
   if (storage === undefined || storage === '') return false;
   const file = path.join(storage, FILE_NAME);
-  const tmp = `${file}.tmp`;
-  try {
-    options.files.writeText(tmp, { text: JSON.stringify(options.state) });
-    options.files.rename(tmp, { destination: file });
-    return true;
-  } catch {
-    if (!warnedWrite) {
-      warnedWrite = true;
-      console.warn(`[sync] could not write ${file}; continuing in memory`);
-    }
-    return false;
+  const [error] = replaceText(
+    options.files,
+    file,
+    JSON.stringify(options.state),
+  );
+  if (!error) return true;
+  if (!warnedWrite) {
+    warnedWrite = true;
+    console.warn(`[sync] could not write ${file}; continuing in memory`);
   }
+  return false;
 }

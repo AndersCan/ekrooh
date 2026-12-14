@@ -16,10 +16,8 @@ describe('sync values file', () => {
   });
 
   it('reads back what it saved', () => {
-    expect(saveSelfValue(dir, { value: { tea: 2 }, files })).toEqual([
-      null,
-      true,
-    ]);
+    const [, saved] = saveSelfValue(dir, { value: { tea: 2 }, files });
+    expect(saved).toBe(true);
     expect(loadSelfValue(dir, { parse, files })).toEqual({ tea: 2 });
     expect([...files.texts.keys()]).toEqual([file]);
   });
