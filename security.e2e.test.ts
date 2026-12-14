@@ -4,7 +4,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parse as parseYaml } from 'yaml';
+import { parseWorkflow, type Workflow } from './test/parse-workflow';
+import { processEnv } from './scripts/env';
 
 /**
  * Security invariants that write a temp dir and run real processes (bash,
@@ -13,33 +14,6 @@ import { parse as parseYaml } from 'yaml';
 
 const ROOT = path.dirname(new URL(import.meta.url).pathname);
 
-/** Workflow model, as in security.test.ts: files are parsed as YAML. */
-type Step = {
-  name?: string;
-  'continue-on-error'?: boolean;
-  id?: string;
-  if?: string;
-  uses?: string;
-  run?: string;
-  with?: Record<string, unknown>;
-  env?: Record<string, unknown>;
-};
-type Job = {
-  name?: string;
-  uses?: string;
-  if?: string;
-  needs?: string | string[];
-  outputs?: Record<string, string>;
-  environment?: unknown;
-  permissions?: unknown;
-  strategy?: { matrix?: { include?: Record<string, string>[] } };
-  steps?: Step[];
-};
-type Workflow = {
-  on?: unknown;
-  permissions?: unknown;
-  jobs?: Record<string, Job>;
-};
 type WorkflowFile = { file: string; text: string; wf: Workflow };
 
 /** Every workflow CI runs, plus the deploy templates consumers copy. */
@@ -52,7 +26,7 @@ function workflowFiles(): WorkflowFile[] {
   }
   return files.map((file) => {
     const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
-    return { file, text, wf: parseYaml(text) as Workflow };
+    return { file, text, wf: parseWorkflow(text) };
   });
 }
 
@@ -109,7 +83,7 @@ esac
         return spawnSync('bash', ['-e', '-c', registryCheck], {
           encoding: 'utf8',
           env: {
-            PATH: `${bin}:${process.env.PATH}`,
+            PATH: `${bin}:${processEnv.PATH}`,
             RUNNER_TEMP: runner,
             VERSION: version,
             STUB_VIEW: view,
@@ -123,27 +97,41 @@ esac
       }
 
       const missing = run('missing', { registryIntegrity: '' });
-      expect(missing.status).toBe(0);
-      expect(missing.stdout).toContain('not published yet');
-      expect(state()).toBe('state=missing\n');
+      expect({
+        status: missing.status,
+        saysNotPublished: missing.stdout.includes('not published yet'),
+        state: state(),
+      }).toEqual({
+        status: 0,
+        saysNotPublished: true,
+        state: 'state=missing\n',
+      });
 
       const empty = run('empty', { registryIntegrity: '' });
-      expect(empty.status).toBe(0);
-      expect(empty.stdout).toContain('not published yet');
+      expect({
+        status: empty.status,
+        saysNotPublished: empty.stdout.includes('not published yet'),
+      }).toEqual({ status: 0, saysNotPublished: true });
 
       const same = run('published', { registryIntegrity: local });
-      expect(same.status).toBe(0);
-      expect(same.stdout).toContain('identical contents');
-      expect(state()).toBe('state=published\n');
+      expect({
+        status: same.status,
+        identical: same.stdout.includes('identical contents'),
+        state: state(),
+      }).toEqual({ status: 0, identical: true, state: 'state=published\n' });
 
       const moved = run('published', { registryIntegrity: 'sha512-other' });
-      expect(moved.status).toBe(1);
-      expect(moved.stdout).toContain('Bump the version');
+      expect({
+        status: moved.status,
+        bump: moved.stdout.includes('Bump the version'),
+      }).toEqual({ status: 1, bump: true });
 
       const down = run('outage', { registryIntegrity: '' });
-      expect(down.status).toBe(1);
-      expect(down.stdout).toContain('something other than 404');
-      expect(down.stdout).not.toContain('not published yet');
+      expect({
+        status: down.status,
+        outage: down.stdout.includes('something other than 404'),
+        notPublished: down.stdout.includes('not published yet'),
+      }).toEqual({ status: 1, outage: true, notPublished: false });
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
@@ -180,7 +168,7 @@ describe('security invariants (docs/security.md)', () => {
       return execFileSync(process.execPath, [script], {
         cwd: dir,
         encoding: 'utf8',
-        env: { PATH: process.env.PATH ?? '', ...env },
+        env: { PATH: processEnv.PATH ?? '', ...env },
       });
     }
     try {
