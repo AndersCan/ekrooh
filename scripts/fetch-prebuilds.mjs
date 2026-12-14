@@ -88,19 +88,41 @@ export function symlinkEntries(zipinfoListing) {
     .map((line) => line.trim().split(/\s+/).slice(8).join(' '));
 }
 
-/** Every symlink under `dir` (relative paths), found with lstat. */
-export function findSymlinks(dir) {
+/** Real directory listing; the default `readdir` for `findSymlinks`. */
+export function unsafeReaddir(dir) {
+  return readdirSync(dir);
+}
+
+/** Real lstat; the default `lstat` for `findSymlinks`. */
+export function unsafeLstat(file) {
+  return lstatSync(file);
+}
+
+/**
+ * Every symlink under `dir` (relative paths), found with lstat. Symlinked
+ * directories are reported but not descended into.
+ * @param {string} dir
+ * @param {{
+ *   readdir?: (dir: string) => string[],
+ *   lstat?: (file: string) => { isSymbolicLink(): boolean, isDirectory(): boolean },
+ * }} [options] injectable filesystem reads; default to the real ones
+ * @returns {string[]}
+ */
+export function findSymlinks(dir, options = {}) {
+  const readdir = options.readdir ?? unsafeReaddir;
+  const lstat = options.lstat ?? unsafeLstat;
   const out = [];
-  const walk = (rel) => {
-    for (const entry of readdirSync(path.join(dir, rel))) {
+  walk('');
+  return out;
+
+  function walk(rel) {
+    for (const entry of readdir(path.join(dir, rel))) {
       const child = path.join(rel, entry);
-      const stat = lstatSync(path.join(dir, child));
+      const stat = lstat(path.join(dir, child));
       if (stat.isSymbolicLink()) out.push(child);
       else if (stat.isDirectory()) walk(child);
     }
-  };
-  walk('');
-  return out;
+  }
 }
 
 const RETRY_DELAYS_MS = [2000, 5000, 10000];
