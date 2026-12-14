@@ -7,13 +7,13 @@ on:
       - 'examples/vote/**'
       - .github/workflows/starter.yml
       - .github/scripts/starter-vote-journey.mjs
-      - .github/scripts/starter-vote-phone-sync.mjs
+      - .github/scripts/starter-vote-phone-sync.ts
       - .github/scripts/starter-vote-native-sync.yaml
       - .github/scripts/starter-two-phones.mjs
       - .github/scripts/starter-two-phones.yaml
       - .github/scripts/starter-two-phones.e2e.test.mjs
-      - .github/scripts/starter-android-main-activity.test.mjs
-      - .github/scripts/starter-changes-gate.e2e.test.mjs
+      - .github/scripts/starter-android-main-activity.test.ts
+      - .github/scripts/starter-changes-gate.e2e.test.ts
       - '.github/scripts/starter-ios-reload/**'
       - e2e/package.json
       # Root npm ci installs every workspace, so their manifests are inputs too.
@@ -27,13 +27,13 @@ on:
       - 'examples/vote/**'
       - .github/workflows/starter.yml
       - .github/scripts/starter-vote-journey.mjs
-      - .github/scripts/starter-vote-phone-sync.mjs
+      - .github/scripts/starter-vote-phone-sync.ts
       - .github/scripts/starter-vote-native-sync.yaml
       - .github/scripts/starter-two-phones.mjs
       - .github/scripts/starter-two-phones.yaml
       - .github/scripts/starter-two-phones.e2e.test.mjs
-      - .github/scripts/starter-android-main-activity.test.mjs
-      - .github/scripts/starter-changes-gate.e2e.test.mjs
+      - .github/scripts/starter-android-main-activity.test.ts
+      - .github/scripts/starter-changes-gate.e2e.test.ts
       - '.github/scripts/starter-ios-reload/**'
       # The web job installs this PR's @ekrooh/bare, so package changes run it too.
       - 'core/**'
@@ -83,7 +83,7 @@ jobs:
         # request leaves the starter alone. Any git error falls through to true.
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ] \
-            && git diff --quiet HEAD^1 HEAD -- examples/vote e2e/package.json examples/web/package.json examples/consumer-basic/package.json 'apps/*/package.json' package.json package-lock.json .github/workflows/starter.yml .github/scripts/starter-vote-phone-sync.mjs .github/scripts/starter-vote-native-sync.yaml .github/scripts/starter-two-phones.mjs .github/scripts/starter-two-phones.yaml .github/scripts/starter-android-main-activity.test.mjs .github/scripts/starter-ios-reload; then
+            && git diff --quiet HEAD^1 HEAD -- examples/vote e2e/package.json examples/web/package.json examples/consumer-basic/package.json 'apps/*/package.json' package.json package-lock.json .github/workflows/starter.yml .github/scripts/starter-vote-phone-sync.ts .github/scripts/starter-vote-native-sync.yaml .github/scripts/starter-two-phones.mjs .github/scripts/starter-two-phones.yaml .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-ios-reload; then
             echo "starter=false" >> "$GITHUB_OUTPUT"
           else
             echo "starter=true" >> "$GITHUB_OUTPUT"
@@ -107,7 +107,7 @@ jobs:
         run: npm ci
 
       - name: Walk script tests
-        run: node --test .github/scripts/starter-two-phones.e2e.test.mjs .github/scripts/starter-android-main-activity.test.mjs .github/scripts/starter-changes-gate.e2e.test.mjs
+        run: node --test .github/scripts/starter-two-phones.e2e.test.mjs .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-changes-gate.e2e.test.ts
 
       - name: Pack this PR's @ekrooh/bare
         if: github.event_name == 'pull_request'
@@ -245,7 +245,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
           script: |
             adb install -r "$STARTER_DIR/android/app/build/outputs/apk/debug/app-debug.apk"
-            node .github/scripts/starter-vote-phone-sync.mjs "$STARTER_DIR" || { adb devices -l; adb logcat -d | grep -E '\[(sync|vote)\]' | tail -40; exit 1; }
+            node .github/scripts/starter-vote-phone-sync.ts "$STARTER_DIR" || { adb devices -l; adb logcat -d | grep -E '\[(sync|vote)\]' | tail -40; exit 1; }
 
       - name: Upload the Maestro output
         if: failure()
@@ -466,7 +466,7 @@ jobs:
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
         run: |
           xcrun simctl install "$SIM_UDID" "$RUNNER_TEMP/vote-build/Build/Products/Debug-iphonesimulator/Vote.app"
-          node .github/scripts/starter-vote-phone-sync.mjs "$STARTER_DIR" --device "$SIM_UDID"
+          node .github/scripts/starter-vote-phone-sync.ts "$STARTER_DIR" --device "$SIM_UDID"
           xcrun simctl uninstall "$SIM_UDID" dev.mobile.maestro-driver-iosUITests.xctrunner || true
 
       - name: Install xcodegen

@@ -17,7 +17,7 @@ import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /** True when every path is documentation. An empty list is not docs-only. */
-export function isDocsOnly(files) {
+export function isDocsOnly(files: string[]): boolean {
   return (
     files.length > 0 &&
     files.every(
@@ -26,17 +26,18 @@ export function isDocsOnly(files) {
   );
 }
 
-function changedFiles() {
+function changedFiles(): string[] {
   const event = process.env.GITHUB_EVENT_NAME;
   // --no-renames: a rename is a deletion plus an addition, so moving
   // `foo.swift` to `foo.md` lists `foo.swift` too and is not docs-only.
-  const git = (...args) =>
-    execFileSync('git', args, {
+  function git(...args: string[]): string[] {
+    return execFileSync('git', args, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     })
       .split('\n')
       .filter(Boolean);
+  }
   if (event === 'pull_request') {
     // actions/checkout checks out the PR merge commit: its first parent is the
     // base branch, so this is exactly what the PR changes.
@@ -60,17 +61,20 @@ function changedFiles() {
   return [];
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+function main(): void {
   let code = true;
   try {
     const files = changedFiles();
     code = !isDocsOnly(files);
     console.log(`${files.length} changed path(s); docs-only: ${!code}`);
-  } catch (err) {
-    console.log(`could not diff (${err.message}); running everything`);
+  } catch (err: unknown) {
+    const reason = err instanceof Error ? err.message : String(err);
+    console.log(`could not diff (${reason}); running everything`);
   }
   const line = `code=${code}\n`;
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(process.env.GITHUB_OUTPUT, line);
   process.stdout.write(line);
 }
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

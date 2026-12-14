@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
 
       - id: diff
-        run: node .github/scripts/changed-code.mjs
+        run: node .github/scripts/changed-code.ts
         env:
           BEFORE_SHA: ${{ github.event.before }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
@@ -346,7 +346,7 @@ jobs:
       - name: SwiftPM BareKit binary is the hash-verified prebuild
         # Package.swift's checksum pins bytes; this pins provenance: the zip's
         # contents must equal prebuilds/ios from the SHA-256-checked upstream.
-        run: node .github/scripts/verify-spm-binary.mjs
+        run: node .github/scripts/verify-spm-binary.ts
 
       - name: Build iOS app inputs (addons, bundle, web assets, xcodeproj)
         run: npm run build:ios
