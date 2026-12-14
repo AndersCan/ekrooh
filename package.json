@@ -73,7 +73,7 @@
     "build:sync-smoke": "esbuild core/sync-smoke.core.ts --bundle --packages=external --platform=node --format=esm --outfile=core/sync-smoke.core.gen.js",
     "prebuilds": "node scripts/fetch-prebuilds.mjs",
     "api:snapshot": "node scripts/api-snapshot.mjs --update",
-    "prepare": "vp config"
+    "prepare": "vp config && npm run build:pkg"
   },
   "devDependencies": {
     "@types/node": "^26.2.0",

@@ -13,6 +13,10 @@
     "resolveJsonModule": true,
     "isolatedModules": true
   },
-  "exclude": ["examples/vote"],
+  "exclude": [
+    "examples/vote/src",
+    "examples/vote/worklet",
+    "examples/vote/vite.config.ts"
+  ],
   "include": ["core", "plugins", "web", "examples", "e2e", "scripts", "*.ts"]
 }

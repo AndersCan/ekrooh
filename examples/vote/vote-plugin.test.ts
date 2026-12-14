@@ -50,11 +50,16 @@ function fakeSync(
   return fake;
 }
 
+interface CallOptions {
+  name: string;
+  args: Record<string, unknown>;
+}
+
 async function call(
   plugin: ReturnType<typeof createVotePlugin>,
-  name: string,
-  args: unknown,
+  options: CallOptions,
 ): Promise<Either<CoreError, VoteState>> {
+  const { name, args } = options;
   const invoke = plugin.runtimes.bare?.invoke;
   if (!invoke) throw new Error('expected bare invoke adapter');
   return (await invoke(name, args, {
@@ -98,9 +103,12 @@ describe('vote plugin', () => {
     const sync = fakeSync();
     sync.peers.push({ peer: 'me', self: true, value: { tea: 2 } });
     const plugin = createVotePlugin(sync);
-    const [, list] = await call(plugin, 'vote.list', {});
+    const [, list] = await call(plugin, { name: 'vote.list', args: {} });
     expect(votes(list)).toEqual({ tea: 2 });
-    const [, state] = await call(plugin, 'vote.cast', { id: 'coffee' });
+    const [, state] = await call(plugin, {
+      name: 'vote.cast',
+      args: { id: 'coffee' },
+    });
     expect(votes(state)).toEqual({ tea: 2, coffee: 1 });
     expect(sync.published.at(-1)).toEqual({ tea: 2, coffee: 1 });
   });
@@ -109,10 +117,16 @@ describe('vote plugin', () => {
     const options = { publishError: true };
     const sync = fakeSync(options);
     const plugin = createVotePlugin(sync);
-    const [error] = await call(plugin, 'vote.cast', { id: 'tea' });
+    const [error] = await call(plugin, {
+      name: 'vote.cast',
+      args: { id: 'tea' },
+    });
     expect(error?.code).toBe('app.vote/sync-failed');
     options.publishError = false;
-    const [, state] = await call(plugin, 'vote.cast', { id: 'tea' });
+    const [, state] = await call(plugin, {
+      name: 'vote.cast',
+      args: { id: 'tea' },
+    });
     expect(votes(state)).toEqual({ tea: 1 });
     expect(sync.published.at(-1)).toEqual({ tea: 1 });
   });
@@ -125,8 +139,11 @@ describe('vote plugin', () => {
       self: false,
       value: { tea: 2, coffee: 1, pizza: 5 },
     });
-    await call(plugin, 'vote.cast', { id: 'tea' });
-    const [error, state] = await call(plugin, 'vote.cast', { id: 'tea' });
+    await call(plugin, { name: 'vote.cast', args: { id: 'tea' } });
+    const [error, state] = await call(plugin, {
+      name: 'vote.cast',
+      args: { id: 'tea' },
+    });
     expect(error).toBeNull();
     expect(votes(state)).toEqual({ tea: 4, coffee: 1, pizza: 5 });
     expect(state?.connected).toBe(1);
@@ -137,7 +154,10 @@ describe('vote plugin', () => {
     const sync = fakeSync();
     const plugin = createVotePlugin(sync);
     sync.peers.push({ peer: 'b', self: false, value: { pizza: 2 } });
-    const [, state] = await call(plugin, 'vote.cast', { id: 'pizza' });
+    const [, state] = await call(plugin, {
+      name: 'vote.cast',
+      args: { id: 'pizza' },
+    });
     expect(votes(state).pizza).toBe(3);
   });
 
@@ -146,18 +166,20 @@ describe('vote plugin', () => {
     ['digits', 'option-2'],
     ['32 characters', 'a'.repeat(32)],
   ])('counts an option id with %s', async (_, id) => {
-    const [error, state] = await call(
-      createVotePlugin(fakeSync()),
-      'vote.cast',
-      { id },
-    );
+    const [error, state] = await call(createVotePlugin(fakeSync()), {
+      name: 'vote.cast',
+      args: { id },
+    });
     expect(error).toBeNull();
     expect(votes(state)[id]).toBe(1);
   });
 
   it('counts an id named like an Object property', async () => {
     const plugin = createVotePlugin(fakeSync());
-    const [, state] = await call(plugin, 'vote.cast', { id: 'constructor' });
+    const [, state] = await call(plugin, {
+      name: 'vote.cast',
+      args: { id: 'constructor' },
+    });
     expect(votes(state).constructor).toBe(1);
   });
 
@@ -169,7 +191,7 @@ describe('vote plugin', () => {
   ])('rejects a %s option id without publishing', async (_, id) => {
     const sync = fakeSync();
     const plugin = createVotePlugin(sync);
-    const [error] = await call(plugin, 'vote.cast', { id });
+    const [error] = await call(plugin, { name: 'vote.cast', args: { id } });
     expect(error?.code).toBe('app.vote/bad-option');
     expect(error?.message).toBe(
       'Option ids use a-z, 0-9 and - (1 to 32 characters).',
@@ -179,19 +201,28 @@ describe('vote plugin', () => {
 
   it('returns sync-failed when publishing fails', async () => {
     const plugin = createVotePlugin(fakeSync({ publishError: true }));
-    const [error] = await call(plugin, 'vote.cast', { id: 'tea' });
+    const [error] = await call(plugin, {
+      name: 'vote.cast',
+      args: { id: 'tea' },
+    });
     expect(error?.code).toBe('app.vote/sync-failed');
   });
 
   it('returns bad-code when the join code is rejected', async () => {
     const plugin = createVotePlugin(fakeSync({ badJoin: true }));
-    const [error] = await call(plugin, 'vote.join', { code: 'nope' });
+    const [error] = await call(plugin, {
+      name: 'vote.join',
+      args: { code: 'nope' },
+    });
     expect(error?.code).toBe('app.vote/bad-code');
   });
 
   it('returns bad-code when the code is not text', async () => {
     const plugin = createVotePlugin(fakeSync({ badJoin: true }));
-    const [error] = await call(plugin, 'vote.join', { code: 42 });
+    const [error] = await call(plugin, {
+      name: 'vote.join',
+      args: { code: 42 },
+    });
     expect(error?.code).toBe('app.vote/bad-code');
   });
 
@@ -202,7 +233,7 @@ describe('vote plugin', () => {
     const padded = `  ${upper} `;
     const codes = ['a'.repeat(32), padded];
     const results = await Promise.all(
-      codes.map((code) => call(plugin, 'vote.join', { code })),
+      codes.map((code) => call(plugin, { name: 'vote.join', args: { code } })),
     );
     for (const [error] of results) {
       expect(error?.code).toBe('app.vote/own-code');
@@ -214,7 +245,10 @@ describe('vote plugin', () => {
     const sync = fakeSync();
     const plugin = createVotePlugin(sync);
     const code = 'b'.repeat(32);
-    const [error, state] = await call(plugin, 'vote.join', { code });
+    const [error, state] = await call(plugin, {
+      name: 'vote.join',
+      args: { code },
+    });
     expect(error).toBeNull();
     expect(votes(state)).toEqual({});
     expect(sync.joins).toEqual([code]);

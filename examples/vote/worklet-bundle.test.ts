@@ -1,5 +1,4 @@
 import { expect, test } from 'vite-plus/test';
-// @ts-expect-error plain .mjs helper without types
 import {
   bundlePath,
   createBundleRoute,
