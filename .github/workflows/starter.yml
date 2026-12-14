@@ -11,9 +11,9 @@ on:
       - .github/scripts/starter-vote-native-sync.yaml
       - .github/scripts/starter-two-phones.mjs
       - .github/scripts/starter-two-phones.yaml
-      - .github/scripts/starter-two-phones.test.mjs
+      - .github/scripts/starter-two-phones.e2e.test.mjs
       - .github/scripts/starter-android-main-activity.test.mjs
-      - .github/scripts/starter-changes-gate.test.mjs
+      - .github/scripts/starter-changes-gate.e2e.test.mjs
       - '.github/scripts/starter-ios-reload/**'
       - e2e/package.json
       # Root npm ci installs every workspace, so their manifests are inputs too.
@@ -31,9 +31,9 @@ on:
       - .github/scripts/starter-vote-native-sync.yaml
       - .github/scripts/starter-two-phones.mjs
       - .github/scripts/starter-two-phones.yaml
-      - .github/scripts/starter-two-phones.test.mjs
+      - .github/scripts/starter-two-phones.e2e.test.mjs
       - .github/scripts/starter-android-main-activity.test.mjs
-      - .github/scripts/starter-changes-gate.test.mjs
+      - .github/scripts/starter-changes-gate.e2e.test.mjs
       - '.github/scripts/starter-ios-reload/**'
       # The web job installs this PR's @ekrooh/bare, so package changes run it too.
       - 'core/**'
@@ -107,7 +107,7 @@ jobs:
         run: npm ci
 
       - name: Walk script tests
-        run: node --test .github/scripts/starter-two-phones.test.mjs .github/scripts/starter-android-main-activity.test.mjs .github/scripts/starter-changes-gate.test.mjs
+        run: node --test .github/scripts/starter-two-phones.e2e.test.mjs .github/scripts/starter-android-main-activity.test.mjs .github/scripts/starter-changes-gate.e2e.test.mjs
 
       - name: Pack this PR's @ekrooh/bare
         if: github.event_name == 'pull_request'

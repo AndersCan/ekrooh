@@ -23,7 +23,7 @@ import { barePlatform } from '../lib/bare-platform';
 // The `../messages` index re-exports `core/logs`, whose routes value-import
 // `core/server/static-file-server.ts` → `bare-fs`/`bare-http1`/`bare-ws`/etc.
 // Those need a `Bare` host global that plain vitest does not provide; stub them
-// with the Node built-ins, mirroring `core/server/static-file-server.test.ts`.
+// with the Node built-ins, mirroring `core/server/static-file-server.e2e.test.ts`.
 vi.mock('bare-http1', async () => ({
   default: (await import('node:http')).default,
 }));
