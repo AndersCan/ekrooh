@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Bundles and runs the consumer worklet for dev (`--watch`) and the real-stack
- * e2e. Mirrors the framework's `scripts/dev-bare.mjs`: esbuild-bundle the
+ * e2e. Mirrors the framework's `scripts/dev-bare.ts`: esbuild-bundle the
  * worklet entry with packages externalized, then spawn the `bare` runtime on
  * it.
  *

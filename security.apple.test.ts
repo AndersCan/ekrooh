@@ -15,7 +15,7 @@ import { PERMISSION_IDS } from './plugins/permissions/ids';
 // `core/desktop.core.ts`). Each check reads files only. Behavior is pinned by
 // the Swift tests (`ios/Tests/BareHostTests`: `BareWebHostTest`,
 // `HostIpcRouterTest`, `DefaultHostPluginsTest`), the Zig tests
-// (`zig build test`) and `scripts/smoke-desktop.mjs`.
+// (`zig build test`) and `scripts/smoke-desktop.ts`.
 
 const ROOT = path.dirname(new URL(import.meta.url).pathname);
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -312,7 +312,7 @@ describe('desktop host invariants (docs/security.md §1, §5)', () => {
       /b\.option\(bool, "test-hooks", "[^"]*"\) orelse false/,
     );
     // The release build never asks for it.
-    expect(code('scripts/build-desktop-app.mjs')).not.toContain('test-hooks');
+    expect(code('scripts/build-desktop-app.ts')).not.toContain('test-hooks');
   });
 
   it('the webview dependency is pinned to a commit and a content hash', () => {

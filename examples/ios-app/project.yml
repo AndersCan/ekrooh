@@ -34,7 +34,7 @@ targets:
       # package product above; embedding the prebuild here as well produces
       # `Multiple commands produce '.../BareKit.framework'`.
       # Native addons produced by `bare-link --preset ios` (gitignored; see
-      # scripts/build-ios-app.mjs). Keep in sync with that output.
+      # scripts/build-ios-app.ts). Keep in sync with that output.
       - framework: addons/bare-buffer.3.7.1.xcframework
         embed: true
       - framework: addons/bare-crypto.1.15.4.xcframework
