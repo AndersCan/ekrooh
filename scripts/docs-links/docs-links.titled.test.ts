@@ -1,8 +1,5 @@
 import { expect, it } from 'vite-plus/test';
-
-// The script is plain JS; a non-literal dynamic import keeps tsc from asking for declarations.
-const moduleUrl = new URL('./docs-links.mjs', import.meta.url).href;
-const { localLinkTargets } = await import(moduleUrl);
+import { localLinkTargets } from './docs-links.ts';
 
 it('keeps a link that has a title or a query after the target', () => {
   const page = [

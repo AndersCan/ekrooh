@@ -1,5 +1,5 @@
 // @ekrooh/bare public type surface (normalized dist/*.d.mts).
-// Generated; do not edit. Regenerate: npm run build:pkg && node scripts/api-snapshot.mjs --update
+// Generated; do not edit. Regenerate: npm run build:pkg && node scripts/api-snapshot.ts --update
 
 // ==== index-<chunk>.d.mts
 import { CapabilityDescriptor, CoreError, DispatchEnvelope, Either, ErrorCode, ErrorCodeOrString, InvokeEnvelope, MessageHeader, MessageTypeValue, PluginContext, PluginDispatchHeader, PluginInvokeRequestHeader, PluginInvokeResponseHeader, PluginManifest, RuntimeTarget, WireMessage } from "./types-<chunk>.mjs";

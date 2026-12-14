@@ -20,9 +20,9 @@
  * - indentation and blank lines are dropped.
  *
  * Usage (from the repo root, after building the package):
- *   npm run build:pkg && node scripts/api-snapshot.mjs --update   # regenerate
- *   node scripts/api-snapshot.mjs --check                         # diff only
- *   node scripts/api-snapshot.mjs --dist <dir> [--out <file>]     # other build
+ *   npm run build:pkg && node scripts/api-snapshot.ts --update   # regenerate
+ *   node scripts/api-snapshot.ts --check                         # diff only
+ *   node scripts/api-snapshot.ts --dist <dir> [--out <file>]     # other build
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,11 +31,11 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const SNAPSHOT_PATH = path.join(ROOT, 'api', 'public-api.d.mts.snap');
 export const UPDATE_COMMAND =
-  'npm run build:pkg && node scripts/api-snapshot.mjs --update';
+  'npm run build:pkg && node scripts/api-snapshot.ts --update';
 
 /** Drops `//` and `/* *\/` comments, leaving string and template literals
  * (string literal types such as `'core.health'`) untouched. */
-export function stripComments(source) {
+export function stripComments(source: string): string {
   let out = '';
   let i = 0;
   const n = source.length;
@@ -69,24 +69,32 @@ export function stripComments(source) {
 
 /** Basenames (no extension) of the `exports` entry files: everything else in
  * `dist/` is a shared chunk whose name carries a content hash. */
-const ENTRY_NAMES = new Set(
-  Object.values(
+function entryNames(): Set<string> {
+  const packageExports = Object.values(
     JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
       .exports,
-  )
-    .filter((v) => typeof v === 'string' && v.startsWith('./dist/'))
-    .map((v) => path.basename(v).replace(/\.mjs$/, '')),
-);
+  );
+  const entryPaths = packageExports.filter(
+    (v): v is string => typeof v === 'string' && v.startsWith('./dist/'),
+  );
+  return new Set(entryPaths.map((v) => path.basename(v).replace(/\.mjs$/, '')));
+}
 
 /** `index-Do-kTNXw.d.mts` / `./index-Do-kTNXw.mjs` -> `index-<chunk>...`. */
-function normalizeChunkName(name) {
+function normalizeChunkName(name: string): string {
   const m = /^(.*\/)?([^/]+?)(\.d\.mts|\.mjs)$/.exec(name);
-  if (!m || ENTRY_NAMES.has(m[2])) return name;
+  if (!m || entryNames().has(m[2])) return name;
   return `${m[1] ?? ''}${m[2].replace(/-[A-Za-z0-9_-]{8}$/, '-<chunk>')}${m[3]}`;
 }
 
+interface Specifier {
+  type: string;
+  local: string;
+  exported: string;
+}
+
 /** `{ a as b, type c }` -> `[{ type: '', local: 'a', exported: 'b' }, ...]`. */
-function parseSpecifiers(list) {
+function parseSpecifiers(list: string): Specifier[] {
   return list
     .split(',')
     .map((s) => s.trim())
@@ -98,7 +106,7 @@ function parseSpecifiers(list) {
     });
 }
 
-function printSpecifiers(specs) {
+function printSpecifiers(specs: Specifier[]): string {
   return specs
     .map(({ type, local, exported }) =>
       local === exported ? `${type}${local}` : `${type}${local} as ${exported}`,
@@ -112,13 +120,20 @@ const IMPORT_RE =
 const LOCAL_EXPORT_RE = /export\s*(type\s*)?\{([^}]*)\}(?!\s*from);?/g;
 
 /** A chunk's export map: exported (minified) name -> the declared name. */
-export function chunkExportMap(source) {
+export function chunkExportMap(source: string): Map<string, string> {
   const map = new Map();
   for (const m of stripComments(source).matchAll(LOCAL_EXPORT_RE)) {
     for (const spec of parseSpecifiers(m[2]))
       map.set(spec.exported, spec.local);
   }
   return map;
+}
+
+interface NormalizeDeclarationOptions {
+  /** An `exports` entry file (its export list is kept verbatim). */
+  isEntry?: boolean;
+  /** Chunk specifier (`./index-HASH.mjs`) -> that chunk's export map. */
+  chunkExports?: Map<string, Map<string, string>>;
 }
 
 /**
@@ -133,9 +148,12 @@ export function chunkExportMap(source) {
  * renaming a public export (`PluginBus as PB`) is a visible change.
  */
 export function normalizeDeclaration(
-  source,
-  { isEntry = true, chunkExports = new Map() } = {},
-) {
+  source: string,
+  options: NormalizeDeclarationOptions = {},
+): string {
+  const isEntry = options.isEntry ?? true;
+  const chunkExports: Map<string, Map<string, string>> = options.chunkExports ??
+  new Map();
   let text = stripComments(source);
   text = text.replace(IMPORT_RE, (_m, type, names, _q, from) => {
     const exportsOf = chunkExports.get(from);
@@ -165,7 +183,9 @@ export function normalizeDeclaration(
 }
 
 /** The full normalized snapshot for a built `dist/` directory. */
-export function buildApiSnapshot(distDir = path.join(ROOT, 'dist')) {
+export function buildApiSnapshot(
+  distDir: string = path.join(ROOT, 'dist'),
+): string {
   if (!fs.existsSync(distDir)) {
     throw new Error(`no build at ${distDir}; run \`npm run build:pkg\` first`);
   }
@@ -179,14 +199,15 @@ export function buildApiSnapshot(distDir = path.join(ROOT, 'dist')) {
   if (raw.length === 0) {
     throw new Error(`no .d.mts files in ${distDir}`);
   }
-  const isEntry = (name) => ENTRY_NAMES.has(name.replace(/\.d\.mts$/, ''));
+  function isEntry(name: string) {
+    return entryNames().has(name.replace(/\.d\.mts$/, ''));
+  }
+  const chunkFiles = raw.filter((f) => !isEntry(f.name));
   const chunkExports = new Map(
-    raw
-      .filter((f) => !isEntry(f.name))
-      .map((f) => [
-        `./${f.name.replace(/\.d\.mts$/, '.mjs')}`,
-        chunkExportMap(f.source),
-      ]),
+    chunkFiles.map((f): [string, Map<string, string>] => [
+      `./${f.name.replace(/\.d\.mts$/, '.mjs')}`,
+      chunkExportMap(f.source),
+    ]),
   );
   const files = raw
     .map((f) => ({
@@ -207,11 +228,11 @@ export function buildApiSnapshot(distDir = path.join(ROOT, 'dist')) {
   return header + files.map((f) => `\n// ==== ${f.name}\n${f.body}\n`).join('');
 }
 
-function main(argv) {
-  const arg = (flag) => {
+function main(argv: string[]): number {
+  function arg(flag: string) {
     const i = argv.indexOf(flag);
     return i >= 0 ? argv[i + 1] : undefined;
-  };
+  }
   const distDir = path.resolve(arg('--dist') ?? path.join(ROOT, 'dist'));
   const out = path.resolve(arg('--out') ?? SNAPSHOT_PATH);
   const snapshot = buildApiSnapshot(distDir);
