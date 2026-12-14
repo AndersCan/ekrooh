@@ -2,6 +2,7 @@ import { err, ok } from '../messages/errors';
 import type { CoreError, Either } from '../messages/types';
 import { parseInviteCode, roomProof, topicForInvite } from './invite';
 import { loadSyncState, saveSyncState } from './sync-state-file';
+import { type SyncFiles, unsafeSyncFiles } from './sync-files';
 import { loadSelfValue, saveSelfValue } from './sync-values-file';
 import {
   createLineReader,
@@ -96,11 +97,17 @@ const LATE_MS = 2000;
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
 
+export interface SyncDeps {
+  createSwarm(seed: Buffer): SwarmPort;
+  files?: SyncFiles;
+}
+
 export function createSyncWith<T>(
   options: SyncOptions<T>,
-  deps: { createSwarm(seed: Buffer): SwarmPort },
+  deps: SyncDeps,
 ): Either<CoreError, Sync<T>> {
-  const [stateError, state] = loadSyncState(options.storage);
+  const files = deps.files ?? unsafeSyncFiles;
+  const [stateError, state] = loadSyncState(options.storage, { files });
   if (stateError !== null) return [stateError, null];
 
   const swarm = deps.createSwarm(Buffer.from(state.seed, 'hex'));
@@ -110,7 +117,10 @@ export function createSyncWith<T>(
   let room = state.room;
   let topic = topicForInvite(room);
   let selfLine: string | undefined;
-  let selfValue: T | undefined = loadSelfValue(options.storage, options.parse);
+  let selfValue: T | undefined = loadSelfValue(options.storage, {
+    parse: options.parse,
+    files,
+  });
   if (selfValue !== undefined) {
     const [encodeError, line] = encodeSyncLine(selfValue);
     if (encodeError === null) {
@@ -359,7 +369,10 @@ export function createSyncWith<T>(
       for (const conn of old) conn.destroy();
       room = next;
       topic = topicForInvite(room);
-      saveSyncState(options.storage, { ...state, room });
+      saveSyncState(options.storage, {
+        state: { ...state, room },
+        files,
+      });
       joinTopic();
       fire();
       return ok(true);
@@ -368,7 +381,10 @@ export function createSyncWith<T>(
       if (closed) return err('sync/closed', 'This sync was closed.');
       const [error, line] = encodeSyncLine(value);
       if (error !== null) return [error, null];
-      const [saveError] = saveSelfValue(options.storage, value);
+      const [saveError] = saveSelfValue(options.storage, {
+        value,
+        files,
+      });
       if (saveError !== null) return [saveError, null];
       selfLine = line;
       selfValue = value;

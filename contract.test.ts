@@ -76,6 +76,7 @@ const EXEMPT: Record<string, string> = {
   'core/messages/types.ts':
     'type definitions and CoreError; exercised indirectly',
   'core/logs/types.ts': 'type definitions only',
+  'core/sync/fake-sync-files.ts': 'test fake; exercised by the sync file tests',
   'web/transports/index.ts': 'barrel re-export',
 };
 
