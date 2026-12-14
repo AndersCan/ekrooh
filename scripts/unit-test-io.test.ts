@@ -69,10 +69,16 @@ describe('findUnitTestIo', () => {
       'a/x.e2e.test.ts': `fs.${MKDTEMP_CALL}(p)`,
       'e2e/y.test.ts': `fs.${MKDTEMP_CALL}(p)`,
       'pkg/e2e/z.test.mjs': `os.${TMPDIR_CALL})`,
+      'apps/x/e2e/y.test.ts': `fs.${MKDTEMP_CALL}(p)`,
     });
     expect(
       findUnitTestIo(
-        ['a/x.e2e.test.ts', 'e2e/y.test.ts', 'pkg/e2e/z.test.mjs'],
+        [
+          'a/x.e2e.test.ts',
+          'e2e/y.test.ts',
+          'pkg/e2e/z.test.mjs',
+          'apps/x/e2e/y.test.ts',
+        ],
         { readText },
       ),
     ).toEqual([]);
