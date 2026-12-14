@@ -9,7 +9,7 @@
  * and (re)generate `examples/ios-app/ios-app.xcodeproj` via xcodegen.
  *
  * Usage:
- *   node scripts/build-ios-app.mjs
+ *   node scripts/build-ios-app.ts
  *
  * Requires the Bare Kit prebuilds (`npm run prebuilds`) and `xcodegen`.
  */
@@ -25,8 +25,17 @@ const resourcesDir = path.join(appDir, 'Resources');
 const webAssetsDir = path.join(resourcesDir, 'WebAssets');
 const xcframework = path.join(root, 'prebuilds/ios/BareKit.xcframework');
 
-const run = (cmd, args, cwd = root) =>
-  execFileSync(cmd, args, { cwd, stdio: 'inherit' });
+interface RunOptions {
+  args: string[];
+  cwd?: string;
+}
+
+function run(cmd: string, options: RunOptions): void {
+  execFileSync(cmd, options.args, {
+    cwd: options.cwd ?? root,
+    stdio: 'inherit',
+  });
+}
 
 if (!existsSync(xcframework)) {
   console.error(
@@ -36,17 +45,14 @@ if (!existsSync(xcframework)) {
 }
 
 console.log('Building the worklet bundle (build:core)...');
-run('npm', ['run', 'build:core']);
+run('npm', { args: ['run', 'build:core'] });
 
 console.log('Linking native addons for iOS...');
 rmSync(addonsDir, { recursive: true, force: true });
 mkdirSync(addonsDir, { recursive: true });
-run('node_modules/.bin/bare-link', [
-  '--preset',
-  'ios',
-  '--out',
-  'examples/ios-app/addons',
-]);
+run('node_modules/.bin/bare-link', {
+  args: ['--preset', 'ios', '--out', 'examples/ios-app/addons'],
+});
 
 // NOTE: bare-link emits xcframeworks only for DIRECT dependencies. The p2p
 // native addons (udx-native, rocksdb-native, sodium-native, quickbit-native,
@@ -57,33 +63,39 @@ run('node_modules/.bin/bare-link', [
 
 console.log('Packing main.core.bundle for iOS...');
 mkdirSync(resourcesDir, { recursive: true });
-run('node_modules/.bin/bare-pack', [
-  '--preset',
-  'ios',
-  '--out',
-  'examples/ios-app/Resources/main.core.bundle',
-  'core/main.core.gen.js',
-]);
+run('node_modules/.bin/bare-pack', {
+  args: [
+    '--preset',
+    'ios',
+    '--out',
+    'examples/ios-app/Resources/main.core.bundle',
+    'core/main.core.gen.js',
+  ],
+});
 
 console.log('Building + packing the p2p verify worklet (ticket #24)...');
-run('node_modules/.bin/esbuild', [
-  'core/p2p-verify.core.ts',
-  '--bundle',
-  '--packages=external',
-  '--platform=node',
-  '--format=esm',
-  '--outfile=core/p2p-verify.core.gen.js',
-]);
-run('node_modules/.bin/bare-pack', [
-  '--preset',
-  'ios',
-  '--out',
-  'examples/ios-app/Resources/p2p-verify.bundle',
-  'core/p2p-verify.core.gen.js',
-]);
+run('node_modules/.bin/esbuild', {
+  args: [
+    'core/p2p-verify.core.ts',
+    '--bundle',
+    '--packages=external',
+    '--platform=node',
+    '--format=esm',
+    '--outfile=core/p2p-verify.core.gen.js',
+  ],
+});
+run('node_modules/.bin/bare-pack', {
+  args: [
+    '--preset',
+    'ios',
+    '--out',
+    'examples/ios-app/Resources/p2p-verify.bundle',
+    'core/p2p-verify.core.gen.js',
+  ],
+});
 
 console.log('Building web assets...');
-run('npm', ['run', 'build:web']);
+run('npm', { args: ['run', 'build:web'] });
 
 console.log('Copying web assets into Resources/WebAssets...');
 rmSync(webAssetsDir, { recursive: true, force: true });
@@ -99,7 +111,7 @@ cpSync(path.join(webBuildOut, 'assets'), path.join(webAssetsDir, 'assets'), {
 });
 
 console.log('Generating ios-app.xcodeproj...');
-run('xcodegen', ['generate'], appDir);
+run('xcodegen', { args: ['generate'], cwd: appDir });
 
 console.log(
   'Done. Build/test with: npm run test:ios (or xcodebuild -project examples/ios-app/ios-app.xcodeproj -scheme ios-app ...).',

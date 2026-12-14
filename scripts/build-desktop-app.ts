@@ -23,7 +23,7 @@
  * time.
  *
  * Usage:
- *   node scripts/build-desktop-app.mjs [--skip-web]
+ *   node scripts/build-desktop-app.ts [--skip-web]
  *
  * Requires `zig` (>= 0.17) on PATH.
  */
@@ -47,7 +47,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const appDir = path.join(root, 'examples/desktop-app');
 
 const minMacos = '12.0';
-const hosts = {
+const hosts: Record<string, Record<string, string>> = {
   darwin: { arm64: 'darwin-arm64', x64: 'darwin-x64' },
   linux: { arm64: 'linux-arm64', x64: 'linux-x64' },
 };
@@ -65,32 +65,45 @@ const outDir = isMac
 const resources = path.join(outDir, isMac ? 'Contents/Resources' : 'resources');
 const hostDir = path.join(outDir, isMac ? 'Contents/MacOS' : 'bin');
 
-const run = (cmd, args, cwd = root) =>
-  execFileSync(cmd, args, { cwd, stdio: 'inherit' });
+interface RunOptions {
+  args: string[];
+  cwd?: string;
+}
+
+function run(cmd: string, options: RunOptions): void {
+  execFileSync(cmd, options.args, {
+    cwd: options.cwd ?? root,
+    stdio: 'inherit',
+  });
+}
 
 console.log('Building the desktop backend entry...');
-run('node_modules/.bin/esbuild', [
-  'core/desktop.core.ts',
-  '--bundle',
-  '--packages=external',
-  '--platform=node',
-  '--format=esm',
-  '--outfile=core/desktop.core.gen.js',
-]);
+run('node_modules/.bin/esbuild', {
+  args: [
+    'core/desktop.core.ts',
+    '--bundle',
+    '--packages=external',
+    '--platform=node',
+    '--format=esm',
+    '--outfile=core/desktop.core.gen.js',
+  ],
+});
 
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(resources, { recursive: true });
 mkdirSync(hostDir, { recursive: true });
 
 console.log(`Packing desktop.bundle for ${host} (addons offloaded)...`);
-run('node_modules/.bin/bare-pack', [
-  '--host',
-  host,
-  '--offload-addons',
-  '--out',
-  path.join(resources, 'desktop.bundle'),
-  'core/desktop.core.gen.js',
-]);
+run('node_modules/.bin/bare-pack', {
+  args: [
+    '--host',
+    host,
+    '--offload-addons',
+    '--out',
+    path.join(resources, 'desktop.bundle'),
+    'core/desktop.core.gen.js',
+  ],
+});
 
 console.log('Copying the sidecar bare runtime...');
 const bareSrc = createRequire(import.meta.url)('bare-runtime')();
@@ -101,7 +114,7 @@ chmodSync(bareDst, 0o755);
 
 if (!process.argv.includes('--skip-web')) {
   console.log('Building web assets...');
-  run('npm', ['run', 'build:web']);
+  run('npm', { args: ['run', 'build:web'] });
 }
 const webBuildOut = path.join(root, 'examples/android-app/src/main/assets');
 if (!existsSync(path.join(webBuildOut, 'index.html'))) {
@@ -119,7 +132,8 @@ cpSync(path.join(webBuildOut, 'assets'), path.join(webAssets, 'assets'), {
 });
 
 console.log('Building the Zig host...');
-const zigArch = { arm64: 'aarch64', x64: 'x86_64' }[process.arch];
+const zigArches: Record<string, string> = { arm64: 'aarch64', x64: 'x86_64' };
+const zigArch = zigArches[process.arch];
 const zigArgs = ['build', '-Doptimize=ReleaseSafe'];
 if (isMac) {
   // An explicit target pins the deployment target to LSMinimumSystemVersion
@@ -132,7 +146,7 @@ if (isMac) {
 // Linux builds natively: the system GTK/WebKit headers and the build machine's
 // glibc are what the result links against. Build on the oldest distro you
 // intend to support (CI uses ubuntu-22.04).
-run('zig', zigArgs, appDir);
+run('zig', { args: zigArgs, cwd: appDir });
 copyFileSync(
   path.join(appDir, 'zig-out/bin/ekrooh'),
   path.join(hostDir, 'ekrooh'),
@@ -160,12 +174,12 @@ if (isMac) {
   );
 
   console.log('Ad-hoc signing...');
-  run('codesign', ['--force', '--deep', '--sign', '-', outDir]);
+  run('codesign', { args: ['--force', '--deep', '--sign', '-', outDir] });
 } else {
   console.log('Creating the tarball...');
   const name = path.basename(outDir);
   const tarball = `${name}.tar.gz`;
-  run('tar', ['-czf', tarball, name], path.dirname(outDir));
+  run('tar', { args: ['-czf', tarball, name], cwd: path.dirname(outDir) });
   const digest = createHash('sha256')
     .update(readFileSync(path.join(path.dirname(outDir), tarball)))
     .digest('hex');

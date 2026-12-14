@@ -4,7 +4,7 @@
  * via the reference app's `ios-app` scheme.
  *
  * Usage:
- *   node scripts/test-ios.mjs
+ *   node scripts/test-ios.ts
  *
  * Picks the first available iPhone simulator so the command is portable across
  * Xcode versions. Requires the generated project and resources
@@ -14,6 +14,14 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+interface Simulator {
+  name: string;
+}
+
+interface SimulatorList {
+  devices: Record<string, Simulator[]>;
+}
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const project = path.join(root, 'examples/ios-app/ios-app.xcodeproj');
@@ -28,7 +36,7 @@ if (
   process.exit(1);
 }
 
-const devices = JSON.parse(
+const devices: SimulatorList = JSON.parse(
   execFileSync('xcrun', ['simctl', 'list', 'devices', 'available', '--json'], {
     encoding: 'utf8',
   }),

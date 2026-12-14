@@ -46,7 +46,7 @@ dependencies: [
 SwiftPM does not embed the addon frameworks. An app target must:
 
 1. Let Xcode embed `BareKit` through the package product (xcodegen: a single `- package: BareHost`). Do not embed the prebuild a second time ("Multiple commands produce .../BareKit.framework").
-2. Embed every `*.xcframework` emitted by `npx bare-link --preset ios --out <app>/addons`. List them explicitly; xcodegen cannot glob them. Canonical setup: `scripts/build-ios-app.mjs` and `examples/ios-app/project.yml`.
+2. Embed every `*.xcframework` emitted by `npx bare-link --preset ios --out <app>/addons`. List them explicitly; xcodegen cannot glob them. Canonical setup: `scripts/build-ios-app.ts` and `examples/ios-app/project.yml`.
 
 `examples/ios-app` depends on the root package by local path (`../..`) and uses the library's `BareStorage`, `BareHandoff`, `BareNavigationDelegate` and `BareWebHost`.
 

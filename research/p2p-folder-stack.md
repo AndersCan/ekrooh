@@ -35,7 +35,7 @@ a hard requirement. Multi-MB payloads do not belong in autobase nodes.
 ## Native addons (Android/iOS)
 
 Three new addons, linked by the existing `bare-link --preset android|ios`
-(`scripts/build-ios-app.mjs`, `examples/android-app/build.gradle`):
+(`scripts/build-ios-app.ts`, `examples/android-app/build.gradle`):
 
 - `udx-native`: UDP and TCP for the DHT and peer connections (`engines.bare >=1.17.4`).
 - `sodium-native`: Noise handshake, secretstream, hashing. Ships `.bare` prebuilds
