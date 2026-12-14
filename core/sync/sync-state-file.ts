@@ -96,11 +96,10 @@ export function saveSyncState(
 ): boolean {
   if (storage === undefined || storage === '') return false;
   const file = path.join(storage, FILE_NAME);
-  const [error] = replaceText(
-    options.files,
+  const [error] = replaceText(options.files, {
     file,
-    JSON.stringify(options.state),
-  );
+    text: JSON.stringify(options.state),
+  });
   if (!error) return true;
   if (!warnedWrite) {
     warnedWrite = true;

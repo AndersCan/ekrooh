@@ -61,7 +61,7 @@ export function saveSelfValue(
     const reason = error instanceof Error ? error.message : String(error);
     return err('sync/save-failed', `Could not save ${file}: ${reason}`);
   }
-  const [error] = replaceText(options.files, file, text);
+  const [error] = replaceText(options.files, { file, text });
   if (error) {
     return err('sync/save-failed', `Could not save ${file}: ${error.message}`);
   }

@@ -8,6 +8,7 @@ export interface FakeSyncFiles extends SyncFiles {
   texts: Map<string, string>;
   writes: string[];
   failWrites: boolean;
+  failReads: boolean;
 }
 
 export function createFakeSyncFiles(): FakeSyncFiles {
@@ -15,7 +16,9 @@ export function createFakeSyncFiles(): FakeSyncFiles {
     texts: new Map(),
     writes: [],
     failWrites: false,
+    failReads: false,
     readText(file) {
+      if (fake.failReads) return err('EACCES', `EACCES: ${file}`);
       const text = fake.texts.get(file);
       if (text === undefined) return err('ENOENT', `ENOENT: ${file}`);
       return ok(text);
@@ -24,14 +27,14 @@ export function createFakeSyncFiles(): FakeSyncFiles {
       if (fake.failWrites) return err('EACCES', `EACCES: ${file}`);
       fake.writes.push(file);
       fake.texts.set(file, options.text);
-      return ok(undefined);
+      return ok(true);
     },
     rename(from, options) {
       const text = fake.texts.get(from);
       if (text === undefined) return err('ENOENT', `ENOENT: ${from}`);
       fake.texts.delete(from);
       fake.texts.set(options.destination, text);
-      return ok(undefined);
+      return ok(true);
     },
   };
   return fake;

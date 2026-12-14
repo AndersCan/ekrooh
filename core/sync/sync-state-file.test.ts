@@ -28,6 +28,8 @@ describe('sync state file', () => {
     expect(JSON.parse(stored())).toEqual(a);
     const [, b] = loadSyncState(dir, { files });
     expect(b).toEqual(a);
+    if (a === null) throw new Error('no state');
+    expect(saveSyncState(dir, { state: a, files })).toBe(true);
   });
 
   it('warns and replaces a corrupt file', () => {
@@ -68,7 +70,7 @@ describe('sync state file', () => {
     expect(missingState?.room).toMatch(/^[0-9a-f]{32}$/);
     const [memoryError, memoryState] = loadSyncState(undefined, { files });
     expect(memoryError).toBeNull();
-    if (memoryState === undefined) throw new Error('no in-memory state');
+    if (memoryState === null) throw new Error('no in-memory state');
     expect(memoryState.seed).toHaveLength(64);
     expect(saveSyncState(undefined, { state: memoryState, files })).toBe(false);
     expect(files.writes).toEqual([]);

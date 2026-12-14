@@ -621,21 +621,26 @@ describe('sync engine liveness', () => {
 
 describe('sync engine saved value', () => {
   const dir = '/fake/storage';
-  const valuesFile = () => path.join(dir, 'ekrooh-sync-values.json');
-  const stored = () => files.texts.get(valuesFile()) ?? '';
+  function valuesFile() {
+    return path.join(dir, 'ekrooh-sync-values.json');
+  }
+  function stored() {
+    return files.texts.get(valuesFile()) ?? '';
+  }
   let files: FakeSyncFiles;
   beforeEach(() => {
     files = createFakeSyncFiles();
   });
-  const start = (storage: string = dir) => {
+  function start(storage: string = dir) {
     const s = new FakeSwarm();
     const [error, made] = createSyncWith<Counts>(
       { parse, storage },
       { createSwarm: () => s, files },
     );
     expect(error).toBeNull();
-    return { swarm: s, sync: made! };
-  };
+    if (made === null) throw new Error('expected a sync');
+    return { swarm: s, sync: made };
+  }
 
   it('restores the last published value on the first values()', async () => {
     const a = start();
@@ -732,8 +737,10 @@ describe('sync engine saved value', () => {
   it('does not touch the disk without storage', () => {
     const a = start('');
     expect(a.sync.publish({ tea: 1 })[0]).toBeNull();
-    expect(files.writes).toEqual([]);
-    expect(files.texts.size).toBe(0);
+    expect({ writes: files.writes, texts: [...files.texts] }).toEqual({
+      writes: [],
+      texts: [],
+    });
   });
 
   it('drops a restored value it cannot send', () => {

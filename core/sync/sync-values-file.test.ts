@@ -28,4 +28,20 @@ describe('sync values file', () => {
     expect(loadSelfValue(dir, { parse, files })).toBeUndefined();
     expect(warn).toHaveBeenCalledTimes(1);
   });
+
+  it('starts empty and warns once when the file cannot be read', () => {
+    const original = console.warn;
+    const warnings: unknown[] = [];
+    console.warn = (message: unknown) => {
+      warnings.push(message);
+    };
+    try {
+      files.texts.set(file, '{"version":1,"self":{"tea":2}}');
+      files.failReads = true;
+      expect(loadSelfValue(dir, { parse, files })).toBeUndefined();
+      expect(warnings).toHaveLength(1);
+    } finally {
+      console.warn = original;
+    }
+  });
 });

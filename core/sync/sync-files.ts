@@ -15,8 +15,8 @@ export interface RenameOptions {
  * as a throw. */
 export interface SyncFiles {
   readText(file: string): Either<CoreError, string>;
-  writeText(file: string, options: WriteTextOptions): Either<CoreError, void>;
-  rename(from: string, options: RenameOptions): Either<CoreError, void>;
+  writeText(file: string, options: WriteTextOptions): Either<CoreError, true>;
+  rename(from: string, options: RenameOptions): Either<CoreError, true>;
 }
 
 /** Runs one fs call, turning a throw into an error value. */
@@ -30,22 +30,32 @@ function attempt<T>(run: () => T): Either<CoreError, T> {
   }
 }
 
+export interface ReplaceTextOptions {
+  file: string;
+  text: string;
+}
+
 /** Writes `text` to `${file}.tmp`, then renames it over `file`. */
 export function replaceText(
   files: SyncFiles,
-  file: string,
-  text: string,
-): Either<CoreError, void> {
-  const temporary = `${file}.tmp`;
-  const write = files.writeText(temporary, { text });
+  options: ReplaceTextOptions,
+): Either<CoreError, true> {
+  const temporary = `${options.file}.tmp`;
+  const write = files.writeText(temporary, { text: options.text });
   if (write[0]) return write;
-  return files.rename(temporary, { destination: file });
+  return files.rename(temporary, { destination: options.file });
 }
 
 export const unsafeSyncFiles: SyncFiles = {
   readText: (file) => attempt(() => String(fs.readFileSync(file, 'utf8'))),
   writeText: (file, options) =>
-    attempt(() => fs.writeFileSync(file, options.text)),
+    attempt<true>(() => {
+      fs.writeFileSync(file, options.text);
+      return true;
+    }),
   rename: (from, options) =>
-    attempt(() => fs.renameSync(from, options.destination)),
+    attempt<true>(() => {
+      fs.renameSync(from, options.destination);
+      return true;
+    }),
 };
