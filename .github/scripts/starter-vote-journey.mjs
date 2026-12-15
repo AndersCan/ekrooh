@@ -253,6 +253,10 @@ async function run() {
   const code = (await invite(pages.a)).trim();
   const input = pages.b.getByLabel('Invite code from another device');
   await input.fill(code);
+  if ((await input.inputValue()) !== code) {
+    wanted = "page B's invite box to show the code from page A";
+    return false;
+  }
   await pages.b.getByRole('button', { name: 'Join', exact: true }).click();
   const alert = pages.b.getByRole('alert');
   let joined = false;
@@ -264,6 +268,19 @@ async function run() {
   if (!answered) return false;
   if (!joined) {
     wanted = `page B to accept the invite code, it said: ${(await textOf(alert)).trim()}`;
+    return false;
+  }
+  // Status text that shows after a successful Join, as the native check used to assert.
+  const joinedStatus = await until(async () => {
+    const text = await textOf(pages.b.getByRole('status'));
+    return (
+      text.includes('Joined. Looking for the other device…') ||
+      text.includes('1 other device connected')
+    );
+  }, JOIN);
+  if (!joinedStatus) {
+    wanted =
+      'page B to show "Joined. Looking for the other device…" after Join';
     return false;
   }
   passed();

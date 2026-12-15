@@ -1,19 +1,18 @@
 #!/usr/bin/env node
 /**
- * Phone votes, second peer sees it: Maestro joins the phone's debug app to a second
- * local starter peer, which must show Tea (1). By hand: `npm ci`,
+ * Maestro votes Tea in the phone's debug app; the phone must show Tea (1). Joining and
+ * sync are checked in starter-vote-journey.mjs. By hand: `npm ci`,
  * `npm run playwright:install`, `maestro` on PATH, then
  * `node .github/scripts/starter-vote-phone-sync.ts <starter copy> [--device <id>]`.
  * Renamed starter text: update starter-vote-native-sync.yaml.
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import readline from 'node:readline';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Browser, BrowserType, Locator, Page } from '@playwright/test';
+import type { Browser, BrowserType, Page } from '@playwright/test';
 
 const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -23,14 +22,11 @@ const root = path.resolve(
 // Budgets in seconds. Every wait is on what the page or a process shows, never a sleep.
 const START = 60;
 const READY = 60;
-const ANNOUNCED = 30;
 // iOS driver startup 2 x 180 (MAESTRO_DRIVER_STARTUP_TIMEOUT) + flow waits ~120.
 const PHONE = 480;
 // Tries at starting Maestro's iOS driver (the workflow gives each 180 s).
 const DRIVER_ATTEMPTS = 2;
-// The web journey's CONNECTED 120 + SYNCED 30.
-const SYNCED = 150;
-const OVERALL = 800; // START + READY + ANNOUNCED + PHONE + SYNCED = 780 s
+const OVERALL = 600; // START + READY + PHONE = 600 s
 const KILL_GRACE_MS = 5000;
 const DRIVER_EXIT = 10; // seconds to wait for the old xcodebuild to exit
 const LOG_LINES = 60;
@@ -41,12 +37,6 @@ interface DevServer {
   lines: string[];
   exited: string | undefined;
   ready: boolean;
-}
-
-interface SwarmLike {
-  on(event: 'error', listener: () => void): unknown;
-  dht: { lookup(topic: Buffer): AsyncIterable<{ peers: unknown[] }> };
-  destroy(): Promise<void>;
 }
 
 interface BeginOptions {
@@ -102,12 +92,6 @@ try {
   ({ chromium } = await import('@playwright/test'));
 } catch {
   usage('Playwright not found: run npm ci at the repo root');
-}
-let Hyperswarm: new () => SwarmLike;
-try {
-  ({ default: Hyperswarm } = await import('hyperswarm'));
-} catch {
-  usage('hyperswarm not found: run npm ci at the repo root');
 }
 // Before any server starts, so a missing browser is a usage error.
 let browser: Browser;
@@ -198,26 +182,6 @@ async function until(options: UntilOptions) {
   return false;
 }
 
-async function roomFound(room: string) {
-  const swarm = new Hyperswarm();
-  swarm.on('error', () => {});
-  try {
-    const topic = crypto
-      .createHash('sha256')
-      .update(`ekrooh/sync/v1\n${room}`)
-      .digest();
-    const deadline = Date.now() + ANNOUNCED * 1000;
-    while (Date.now() < deadline) {
-      for await (const result of swarm.dht.lookup(topic)) {
-        if (result.peers.length > 0) return true;
-      }
-    }
-    return false;
-  } finally {
-    await swarm.destroy();
-  }
-}
-
 const server = startServer(['--second']);
 let page: Page | undefined;
 const pageErrors: string[] = [];
@@ -259,15 +223,6 @@ async function buttonShown(name: string) {
   );
 }
 
-async function textOf(locator: Locator) {
-  return (
-    (await locator
-      .first()
-      .textContent({ timeout: 1000 })
-      .catch(() => '')) ?? ''
-  );
-}
-
 async function run() {
   begin({ name: 'start', what: 'the second peer to print "vote ready:"' });
   const started = await until({
@@ -283,35 +238,19 @@ async function run() {
 
   begin({
     name: 'ready',
-    what: 'the second peer page to show Tea (0) and an invite code',
+    what: 'the second peer page to show Tea (0)',
   });
   page = await (await browser.newContext()).newPage();
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  const secondPage = page;
   await page.goto(`http://localhost:${port}`);
-  function invite() {
-    return textOf(secondPage.locator('code.invite'));
-  }
   const ready = await until({
-    check: async () =>
-      (await buttonShown('Tea (0)')) && (await invite()).trim() !== '',
+    check: async () => await buttonShown('Tea (0)'),
     budget: READY,
   });
   if (!ready) return false;
   passed();
 
-  // A device that joins a room before the other device's announce reaches the
-  // DHT never finds it (the next lookup is 10+ minutes away), so wait until
-  // the room can be looked up.
-  begin({
-    name: 'announced',
-    what: "the second peer's room to be found on the DHT",
-  });
-  const code = (await invite()).trim();
-  if (!(await roomFound(code))) return false;
-  passed();
-
-  begin({ name: 'phone', what: 'the phone to join and show Tea (1)' });
+  begin({ name: 'phone', what: 'the phone to vote and show Tea (1)' });
   const debugOutput = path.join(
     process.env.RUNNER_TEMP || os.tmpdir(),
     'maestro-debug',
@@ -330,8 +269,6 @@ async function run() {
         '--debug-output',
         debugOutput,
         '--flatten-debug-output',
-        '-e',
-        `INVITE=${code}`,
         path.join(root, '.github/scripts/starter-vote-native-sync.yaml'),
       ],
       { stdio: ['ignore', 'pipe', 'pipe'] },
@@ -355,25 +292,9 @@ async function run() {
     await stopIosDriver(device);
   }
   if (maestroExit !== 0) {
-    wanted = `the phone to join and show Tea (1) (maestro exit ${maestroExit})`;
+    wanted = `the phone to vote and show Tea (1) (maestro exit ${maestroExit})`;
     return false;
   }
-  passed();
-
-  begin({
-    name: 'synced',
-    what: 'the second peer page to show Tea (1), Coffee (0), Water (0)',
-  });
-  const synced = await until({
-    check: async () => {
-      for (const name of ['Tea (1)', 'Coffee (0)', 'Water (0)']) {
-        if (!(await buttonShown(name))) return false;
-      }
-      return true;
-    },
-    budget: SYNCED,
-  });
-  if (!synced) return false;
   passed();
   return true;
 }
