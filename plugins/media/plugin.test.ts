@@ -104,6 +104,35 @@ describe('createMediaPlugin', () => {
     expect(error?.message).toContain('no picker');
   });
 
+  it('surfaces a capture refusal (camera unavailable) and mounts nothing', async () => {
+    const staticServer = stubServer();
+    const plugin = createMediaPlugin({
+      staticServer,
+      invokeOnHost: () =>
+        Promise.resolve({
+          type: 'INVOKE_RESPONSE',
+          pluginId: 'vendor.media',
+          event: 'media.capture',
+          requestId: 'host-1',
+          error: { code: 'HOST_ERROR', message: 'camera unavailable' },
+        }),
+    });
+    const invoke = plugin.runtimes.bare?.invoke;
+    if (!invoke) throw new Error('expected bare invoke adapter');
+
+    const [error, result] = await invoke(
+      'media.capture',
+      { kind: 'image' },
+      context,
+    );
+    expect(result).toBeNull();
+    expect({ code: error?.code, message: error?.message }).toEqual({
+      code: 'HOST_ERROR',
+      message: 'camera unavailable',
+    });
+    expect(staticServer.mount).not.toHaveBeenCalled();
+  });
+
   it('passes an app-scoped host code through and caps the message (adv-B-5)', async () => {
     const plugin = createMediaPlugin({
       staticServer: stubServer(),
