@@ -81,6 +81,14 @@ test('the join runs once: no standing retry around it', () => {
   );
 });
 
+test('the two-phone flow has no retry: the join types the invite once', () => {
+  const flow = fs.readFileSync(
+    new URL('./starter-two-phones.yaml', import.meta.url),
+    'utf8',
+  );
+  assert.doesNotMatch(flow, /^\s*-?\s*retry:/m);
+});
+
 test('pickIphone takes the newest available iOS runtime and an iPhone type', () => {
   const list = {
     runtimes: [
