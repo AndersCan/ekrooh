@@ -11,4 +11,4 @@ Bare worklet side of the framework.
 
 Only `messages/` is public API (see `messages/readme.md` and `vision.md`).
 
-Tests: co-located `*.test.ts`, run with `vp test`.
+Tests: co-located `*.test.ts` (or `*.e2e.test.ts` when the test needs real files or processes), run with `vp test`.

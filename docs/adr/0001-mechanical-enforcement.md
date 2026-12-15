@@ -35,6 +35,13 @@ The enforcement has grown; the decision is unchanged:
   the measured values rounded down (statements 91, functions 92, lines 93) and
   is raised when coverage rises; branches stay ungated.
 
+## Status note (2026-12, presence rule)
+
+The presence manifest also accepts a co-located `*.e2e.test.ts` in place of
+`*.test.ts` when a module's tests need real files or processes. The check is
+in `contract.test.ts` (`FRAMEWORK_CORE_ROOTS` and the presence loop). The
+decision above is unchanged.
+
 ## Rationale
 
 The repo is agent-primary. A drifted claim in prose loses all force against an agent
