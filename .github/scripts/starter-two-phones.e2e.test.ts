@@ -75,10 +75,32 @@ test('the join runs once: no standing retry around it', () => {
   const loop = source.slice(start, end);
   assert.equal(loop.match(/\bawait\b/g)?.length, 1);
   // The one await must be the single Maestro run itself, not a helper that retries.
+  const awaitedRun =
+    /await \(ios\s*\?\s*maestroIos\(serial, \{ act, env \}\)\s*:\s*maestro\(serial, \{ act, env \}\)\)/;
+  assert.match(loop, awaitedRun);
+  // Apart from the awaited ternary (one call per platform), no Maestro call may run.
+  assert.doesNotMatch(loop.replace(awaitedRun, ''), /\bmaestro(?:Ios)?\(/);
+  /**
+   * The iOS helper may run Maestro only inside its attempt loop, and only
+   * again when the driver was not ready in time.
+   */
+  const helperStart = source.indexOf('async function maestroIos(');
+  const helperEnd = source.indexOf('\n}\n', helperStart);
+  assert.ok(helperStart > 0 && helperEnd > helperStart, 'maestroIos found');
+  const helper = source.slice(helperStart, helperEnd);
+  assert.equal(helper.match(/\bmaestro\(/g)?.length, 1);
+  // Exactly two loops: the attempt loop and the driver stop loop inside it.
+  assert.equal(helper.match(/\b(?:for|while)\s*\(|\bdo\s*\{/g)?.length, 2);
+  assert.match(helper, /for \(const id of udids\) await stopIosDriver\(id\);/);
   assert.match(
-    loop,
-    /await \(ios\s*\?\s*maestroIos\(serial, \{ act, env \}\)\s*:\s*maestro\(serial, \{ act, env \}\)\)/,
+    helper,
+    /for \(let attempt = 1; attempt <= DRIVER_ATTEMPTS; attempt\+\+\) \{\n[\s\S]*?\bawait maestro\(udid, \{ act, env \}\);/,
   );
+  assert.match(
+    helper,
+    /\|\|\s*!result\.lines\.some\(\(l\) => l\.includes\('driver not ready in time'\)\)\s*\)\s*break;/,
+  );
+  assert.match(source, /const DRIVER_ATTEMPTS = 2;/);
 });
 
 test('the two-phone flow has no retry: the join types the invite once', () => {
