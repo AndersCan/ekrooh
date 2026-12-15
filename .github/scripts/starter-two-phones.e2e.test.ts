@@ -79,6 +79,25 @@ test('the join runs once: no standing retry around it', () => {
     loop,
     /await \(ios\s*\?\s*maestroIos\(serial, \{ act, env \}\)\s*:\s*maestro\(serial, \{ act, env \}\)\)/,
   );
+  /**
+   * The iOS helper may run Maestro only inside its attempt loop, and only
+   * again when the driver was not ready in time.
+   */
+  const helperStart = source.indexOf('async function maestroIos(');
+  const helperEnd = source.indexOf('\n}\n', helperStart);
+  assert.ok(helperStart > 0 && helperEnd > helperStart, 'maestroIos found');
+  const helper = source.slice(helperStart, helperEnd);
+  assert.equal(helper.match(/\bawait maestro\(/g)?.length, 1);
+  assert.equal(helper.match(/\bfor \(let attempt\b/g)?.length, 1);
+  assert.match(
+    helper,
+    /for \(let attempt = 1; attempt <= DRIVER_ATTEMPTS; attempt\+\+\) \{\n[\s\S]*?\bawait maestro\(udid, \{ act, env \}\);/,
+  );
+  assert.match(
+    helper,
+    /\|\|\s*!result\.lines\.some\(\(l\) => l\.includes\('driver not ready in time'\)\)\s*\)\s*break;/,
+  );
+  assert.match(source, /const DRIVER_ATTEMPTS = 2;/);
 });
 
 test('the two-phone flow has no retry: the join types the invite once', () => {
