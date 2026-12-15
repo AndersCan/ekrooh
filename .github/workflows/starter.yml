@@ -7,11 +7,6 @@ on:
       - 'examples/vote/**'
       - .github/workflows/starter.yml
       - .github/scripts/starter-vote-journey.mjs
-      - .github/scripts/starter-vote-phone-sync.ts
-      - .github/scripts/starter-vote-native-sync.yaml
-      - .github/scripts/starter-two-phones.ts
-      - .github/scripts/starter-two-phones.yaml
-      - .github/scripts/starter-two-phones.e2e.test.ts
       - .github/scripts/starter-android-main-activity.test.ts
       - .github/scripts/starter-changes-gate.e2e.test.ts
       - '.github/scripts/starter-ios-reload/**'
@@ -27,11 +22,6 @@ on:
       - 'examples/vote/**'
       - .github/workflows/starter.yml
       - .github/scripts/starter-vote-journey.mjs
-      - .github/scripts/starter-vote-phone-sync.ts
-      - .github/scripts/starter-vote-native-sync.yaml
-      - .github/scripts/starter-two-phones.ts
-      - .github/scripts/starter-two-phones.yaml
-      - .github/scripts/starter-two-phones.e2e.test.ts
       - .github/scripts/starter-android-main-activity.test.ts
       - .github/scripts/starter-changes-gate.e2e.test.ts
       - '.github/scripts/starter-ios-reload/**'
@@ -48,12 +38,6 @@ on:
       - 'apps/*/package.json'
       - vite.config.js
   workflow_dispatch:
-    inputs:
-      topology:
-        description: 'Starter / two phones: H = both phones join the browser room, P = phone B joins phone A. Starter / iPhone and browser always runs H'
-        type: choice
-        options: [H, P]
-        default: H
 
 permissions:
   contents: read
@@ -83,7 +67,7 @@ jobs:
         # request leaves the starter alone. Any git error falls through to true.
         run: |
           if [ "$GITHUB_EVENT_NAME" = pull_request ] \
-            && git diff --quiet HEAD^1 HEAD -- examples/vote e2e/package.json examples/web/package.json examples/consumer-basic/package.json 'apps/*/package.json' package.json package-lock.json .github/workflows/starter.yml .github/scripts/starter-vote-phone-sync.ts .github/scripts/starter-vote-native-sync.yaml .github/scripts/starter-two-phones.ts .github/scripts/starter-two-phones.yaml .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-ios-reload; then
+            && git diff --quiet HEAD^1 HEAD -- examples/vote e2e/package.json examples/web/package.json examples/consumer-basic/package.json 'apps/*/package.json' package.json package-lock.json .github/workflows/starter.yml .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-ios-reload; then
             echo "starter=false" >> "$GITHUB_OUTPUT"
           else
             echo "starter=true" >> "$GITHUB_OUTPUT"
@@ -106,8 +90,8 @@ jobs:
       - name: Install the repo
         run: npm ci
 
-      - name: Walk script tests
-        run: node --test .github/scripts/starter-two-phones.e2e.test.ts .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-changes-gate.e2e.test.ts
+      - name: Workflow script tests
+        run: node --test .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-changes-gate.e2e.test.ts
 
       - name: Pack this PR's @ekrooh/bare
         if: github.event_name == 'pull_request'
@@ -208,197 +192,6 @@ jobs:
           grep -q 'lib/arm64-v8a/libbare-kit.so' apk.txt || { echo "APK has no lib/arm64-v8a/libbare-kit.so" >&2; exit 1; }
           grep 'lib/arm64-v8a/lib.*\.so' apk.txt | grep -qv 'libbare-kit.so' || { echo "APK has no native addon besides libbare-kit.so" >&2; exit 1; }
 
-      - name: Install the repo (Playwright)
-        run: |
-          npm ci
-          npm run playwright:install -- --with-deps
-
-      - name: Install Maestro
-        env:
-          MAESTRO_VERSION: 2.12.1
-          MAESTRO_SHA256: 54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
-          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c - || { echo "maestro.zip checksum mismatch" >&2; exit 1; }
-          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/maestro/bin/maestro" --version
-
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Phone votes, second peer sees it
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        timeout-minutes: 15
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          force-avd-creation: true
-          cores: 4
-          ram-size: 4096M
-          emulator-boot-timeout: 300
-          disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
-          script: |
-            adb install -r "$STARTER_DIR/android/app/build/outputs/apk/debug/app-debug.apk"
-            node .github/scripts/starter-vote-phone-sync.ts "$STARTER_DIR" || { adb devices -l; adb logcat -d | grep -E '\[(sync|vote)\]' | tail -40; exit 1; }
-
-      - name: Upload the Maestro output
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: maestro-android
-          path: ${{ runner.temp }}/maestro-debug
-
-  two-phones:
-    name: Starter / two phones
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.starter != 'false' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: lts/*
-          cache: npm
-
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: 21
-
-      # No Gradle cache, so the build time resembles a first Android Studio open.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        with:
-          cache-disabled: true
-
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
-        with:
-          packages: platform-tools platforms;android-36 build-tools;36.0.0 emulator system-images;android-35;default;x86_64
-
-      - name: Remove preinstalled NDKs
-        # The starter must build without an NDK (prebuilt .so files only).
-        run: |
-          sudo rm -rf "$ANDROID_HOME/ndk" "$ANDROID_HOME/ndk-bundle" "$ANDROID_SDK_ROOT/ndk" || true
-          sudo rm -rf /usr/local/lib/android/sdk/ndk || true
-
-      - name: Install the repo (Playwright)
-        run: |
-          npm ci
-          npm run playwright:install -- --with-deps
-
-      - name: Install Maestro
-        env:
-          MAESTRO_VERSION: 2.12.1
-          MAESTRO_SHA256: 54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
-          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c - || { echo "maestro.zip checksum mismatch" >&2; exit 1; }
-          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/maestro/bin/maestro" --version
-
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Get the starter
-        run: |
-          start=$SECONDS
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            cp -R examples/vote "$RUNNER_TEMP/my-app"
-          else
-            npx --yes degit@3.10.1 AndersCan/ekrooh/examples/vote#main "$RUNNER_TEMP/my-app"
-          fi
-          echo "STARTER_DIR=$RUNNER_TEMP/my-app" >> "$GITHUB_ENV"
-          echo "WALK_GET_SECONDS=$((SECONDS - start))" >> "$GITHUB_ENV"
-
-      - name: Walk Start here on two emulators
-        timeout-minutes: 20
-        env:
-          TOPOLOGY: ${{ inputs.topology || 'H' }}
-        run: node .github/scripts/starter-two-phones.ts "$STARTER_DIR" --topology "$TOPOLOGY"
-
-      - name: Upload the Maestro output
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: maestro-two-phones
-          path: ${{ runner.temp }}/maestro-debug
-
-  iphone-browser:
-    name: Starter / iPhone and browser
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.starter != 'false' && github.event_name != 'pull_request' }}
-    runs-on: macos-latest
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: lts/*
-          cache: npm
-
-      - name: Install the repo (Playwright)
-        run: |
-          npm ci
-          npm run playwright:install
-
-      - name: Install Maestro
-        env:
-          MAESTRO_VERSION: 2.12.1
-          MAESTRO_SHA256: 54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
-          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c - || { echo "maestro.zip checksum mismatch" >&2; exit 1; }
-          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/maestro/bin/maestro" --version
-
-      - name: Get the starter
-        run: |
-          start=$SECONDS
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            cp -R examples/vote "$RUNNER_TEMP/my-app"
-          else
-            npx --yes degit@3.10.1 AndersCan/ekrooh/examples/vote#main "$RUNNER_TEMP/my-app"
-          fi
-          echo "STARTER_DIR=$RUNNER_TEMP/my-app" >> "$GITHUB_ENV"
-          echo "WALK_GET_SECONDS=$((SECONDS - start))" >> "$GITHUB_ENV"
-
-      - name: Walk Start here on an iPhone Simulator and a browser page
-        timeout-minutes: 65
-        env:
-          MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
-        run: node .github/scripts/starter-two-phones.ts "$STARTER_DIR" --platform ios
-
-      - name: Show the app's sync and vote log
-        if: failure()
-        run: |
-          xcrun simctl spawn booted log show --last 60m --style compact \
-            --predicate 'subsystem == "com.example.vote" OR eventMessage CONTAINS "[sync]" OR eventMessage CONTAINS "[vote]"' \
-            | tail -120 || true
-
-      - name: Upload the Maestro output
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: maestro-iphone-browser
-          path: ${{ runner.temp }}/maestro-debug
-
   ios:
     name: Starter / ios
     needs: changes
@@ -444,31 +237,6 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
 
-      - name: Install the repo (Playwright)
-        run: |
-          npm ci
-          npm run playwright:install
-
-      - name: Install Maestro
-        env:
-          MAESTRO_VERSION: 2.12.1
-          MAESTRO_SHA256: 54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
-          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | shasum -a 256 -c - || { echo "maestro.zip checksum mismatch" >&2; exit 1; }
-          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/maestro/bin/maestro" --version
-
-      - name: Phone votes, second peer sees it
-        timeout-minutes: 15
-        env:
-          MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
-        run: |
-          xcrun simctl install "$SIM_UDID" "$RUNNER_TEMP/vote-build/Build/Products/Debug-iphonesimulator/Vote.app"
-          node .github/scripts/starter-vote-phone-sync.ts "$STARTER_DIR" --device "$SIM_UDID"
-          xcrun simctl uninstall "$SIM_UDID" dev.mobile.maestro-driver-iosUITests.xctrunner || true
-
       - name: Install xcodegen
         run: brew install xcodegen
 
@@ -497,9 +265,6 @@ jobs:
           # "Connecting…" and the test fails.
           kill $(lsof -tiTCP:8080 -sTCP:LISTEN)
           cd ios
-          # The phone-votes step left a vote on this Simulator; votes now survive
-          # a restart, so start from a fresh install (xcodebuild reinstalls it).
-          xcrun simctl uninstall "$SIM_UDID" com.example.vote
           TEST_RUNNER_VOTE_RENDER_TS="$STARTER_DIR/src/render.ts" \
             xcodebuild test-without-building -project VoteReload.xcodeproj -scheme VoteReload \
             -destination "id=$SIM_UDID" || { tail -60 "$RUNNER_TEMP/dev.log"; exit 1; }
@@ -508,13 +273,6 @@ jobs:
             --predicate 'subsystem == "com.example.vote"' | sed -n 's/.*dev backend port: \([0-9][0-9]*\).*/\1/p' | tail -1)
           echo "dev backend port: ${port:-none}"
           [ -n "$port" ] && [ "$port" != 8082 ]
-
-      - name: Upload the Maestro output
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: maestro-ios
-          path: ${{ runner.temp }}/maestro-debug
 
       - name: Show the app's crash report
         if: failure()

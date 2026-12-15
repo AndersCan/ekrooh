@@ -249,7 +249,10 @@ async function run() {
   if (!(await roomFound((await invite(pages.a)).trim()))) return false;
   passed();
 
-  begin('join', 'page B to accept the invite code from page A');
+  begin(
+    'join',
+    'page B to accept the invite code from page A and show its status line',
+  );
   const code = (await invite(pages.a)).trim();
   const input = pages.b.getByLabel('Invite code from another device');
   await input.fill(code);
@@ -264,6 +267,19 @@ async function run() {
   if (!answered) return false;
   if (!joined) {
     wanted = `page B to accept the invite code, it said: ${(await textOf(alert)).trim()}`;
+    return false;
+  }
+
+  // Page B's status line right after Join: looking for the other device, or found one.
+  const joinedStatus =
+    /Joined\. Looking for the other device…|Still looking for the other device|1 other device connected/;
+  const shownJoined = await until(
+    async () => joinedStatus.test(await textOf(pages.b.getByRole('status'))),
+    JOIN,
+  );
+  if (!shownJoined) {
+    wanted =
+      'page B to show "Joined. Looking for the other device…" after Join';
     return false;
   }
   passed();
