@@ -20,28 +20,25 @@ androidWebViewHierarchy: devtools
     when:
       true: ${ACT == 'join' || ACT == 'joinwait'}
     commands:
-      - retry:
-          maxRetries: 3
+      - tapOn:
+          label: Focus the invite box
+          text: Invite code from another device
+      - inputText:
+          label: Type the invite code
+          text: ${INVITE}
+      # Only a failed try leaves other text in the box; clearing an empty box costs seconds.
+      - runFlow:
+          when:
+            notVisible: ${INVITE}
           commands:
-            - tapOn:
-                label: Focus the invite box
-                text: Invite code from another device
+            - eraseText:
+                label: Clear what a failed try left in the box
             - inputText:
-                label: Type the invite code
+                label: Type the invite code again
                 text: ${INVITE}
-            # Only a failed try leaves other text in the box; clearing an empty box costs seconds.
-            - runFlow:
-                when:
-                  notVisible: ${INVITE}
-                commands:
-                  - eraseText:
-                      label: Clear what a failed try left in the box
-                  - inputText:
-                      label: Type the invite code again
-                      text: ${INVITE}
-            - assertVisible:
-                label: The invite box shows the code
-                text: ${INVITE}
+      - assertVisible:
+          label: The invite box shows the code
+          text: ${INVITE}
       # The soft keyboard covers the Join button on the emulator's small screen.
       # hideKeyboard fails on the iOS Simulator, where Join stays visible above the keyboard.
       - runFlow:

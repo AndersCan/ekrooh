@@ -1,9 +1,9 @@
 import XCTest
 
 /// Simulator harness against the reference app. The health-checks journey
-/// (discovery, Ping, Payload Echo, Roundtrip, storage, capture) is covered by
-/// simulated checks instead: e2e/health.spec.ts for the page and
-/// plugins/media/plugin.test.ts for the camera-unavailable host answer.
+/// (discovery, Ping, Payload Echo, Roundtrip, storage) is covered by the
+/// simulated check e2e/health.spec.ts. The iOS side keeps only the capture
+/// refusal, which the simulator answers deterministically.
 final class IOSAppUITests: XCTestCase {
   override func setUpWithError() throws {
     continueAfterFailure = false
@@ -30,4 +30,25 @@ final class IOSAppUITests: XCTestCase {
     )
   }
   #endif
+
+  /// Capture on the simulator is deterministic: no camera, so the handler
+  /// answers "camera unavailable" without presenting a picker. The real
+  /// picker/camera success paths are physical-device verification only (#6).
+  func testCaptureReportsCameraUnavailable() throws {
+    let app = XCUIApplication()
+    app.launch()
+
+    let capture = app.buttons["Capture image"]
+    XCTAssertTrue(
+      capture.waitForExistence(timeout: 75),
+      "Capture image button did not render:\n\(app.debugDescription)")
+    capture.tap()
+
+    let result = app.staticTexts.matching(
+      NSPredicate(format: "label CONTAINS %@", "Media capture failed: camera unavailable")
+    ).firstMatch
+    XCTAssertTrue(
+      result.waitForExistence(timeout: 20),
+      "Camera-unavailable error did not appear:\n\(app.debugDescription)")
+  }
 }

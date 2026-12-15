@@ -127,7 +127,7 @@ function healthChecksView() {
         Runtime time:
         ${useStore($currentTime, (t) => new Date(t).toLocaleTimeString())}
       </p>
-      <p class="mb-4 text-sm text-slate-600">
+      <p class="mb-4 text-sm text-slate-600" data-testid="discovery-summary">
         ${useStore($capabilitiesSummary)}
       </p>
 

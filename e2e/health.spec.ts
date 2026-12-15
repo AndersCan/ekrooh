@@ -6,13 +6,10 @@ test('health plugin checks pass in mock runtime', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: 'Plugin Health Checks' }),
   ).toBeVisible();
-  await expect(
-    page.getByText(
-      'Discovery v1: 5 plugin(s) — core.health, core.discovery, core.permissions, vendor.media, core.logs',
-    ),
-  ).toBeVisible({
-    timeout: 10_000,
-  });
+  await expect(page.getByTestId('discovery-summary')).toHaveText(
+    'Discovery v1: 5 plugin(s) — core.health, core.discovery, core.permissions, vendor.media, core.logs',
+    { timeout: 10_000 },
+  );
   for (const name of [
     'Ping',
     'Payload Echo',
