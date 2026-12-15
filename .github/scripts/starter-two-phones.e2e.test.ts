@@ -118,7 +118,7 @@ test('the invite box is cleared and retyped only when it lacks the code, and the
   );
   assert.match(
     flow,
-    /notVisible: \$\{INVITE\}\n\s*commands:\n\s*- eraseText:\n\s*label: Clear what the box holds\n\s*- inputText:\n\s*label: Type the invite code again\n\s*text: \$\{INVITE\}/,
+    /notVisible: \$\{INVITE\}\n\s*commands:\n\s*- tapOn:\n\s*label: Focus the invite box\n\s*text: Invite code from another device\n\s*- eraseText:\n\s*label: Clear what the box holds\n\s*- inputText:\n\s*label: Type the invite code again\n\s*text: \$\{INVITE\}/,
   );
   assert.match(
     flow,

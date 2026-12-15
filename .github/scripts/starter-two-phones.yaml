@@ -27,10 +27,14 @@ androidWebViewHierarchy: devtools
           label: Type the invite code
           text: ${INVITE}
       # Clear and retype once only if the box does not show the code; no standing retry.
+      # The first tap can miss focus (the screenshot shows no keyboard), so the retry taps the box again.
       - runFlow:
           when:
             notVisible: ${INVITE}
           commands:
+            - tapOn:
+                label: Focus the invite box
+                text: Invite code from another device
             - eraseText:
                 label: Clear what the box holds
             - inputText:
