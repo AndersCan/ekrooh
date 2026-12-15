@@ -18,7 +18,7 @@ The repo is a Vite+ (npm) workspace plus a Gradle multi-module build. `vp` is a 
 
 1. Branch from `main`. Keep the change small and within the module boundaries in `vision.md`.
 2. Add or update tests:
-   - Unit: `*.test.ts` next to the code (`core/messages`, `web/transports`, and so on).
+   - Unit: `*.test.ts` next to the code (`core/messages`, `web/transports`, and so on), or `*.e2e.test.ts` beside it when the test needs real files or processes.
    - Kotlin host: `android/src/test/`.
    - End to end: `e2e/*.spec.ts`.
 3. Run the gate:
