@@ -89,6 +89,21 @@ test('the two-phone flow has no retry: the join types the invite once', () => {
   assert.doesNotMatch(flow, /^\s*-?\s*retry:/m);
 });
 
+test('the invite box is cleared and retyped only when it lacks the code, and the check stays outside any retry', () => {
+  const flow = fs.readFileSync(
+    new URL('./starter-two-phones.yaml', import.meta.url),
+    'utf8',
+  );
+  assert.match(
+    flow,
+    /notVisible: \$\{INVITE\}\n\s*commands:\n\s*- eraseText:\n\s*label: Clear what the box holds\n\s*- inputText:\n\s*label: Type the invite code again\n\s*text: \$\{INVITE\}/,
+  );
+  assert.match(
+    flow,
+    /\n {6}- assertVisible:\n\s*label: The invite box shows the code\n\s*text: \$\{INVITE\}\n/,
+  );
+});
+
 test('pickIphone takes the newest available iOS runtime and an iPhone type', () => {
   const list = {
     runtimes: [
