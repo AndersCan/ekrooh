@@ -191,7 +191,7 @@ dependencies {
 
   testImplementation "junit:junit:4.13.2"
   // Real org.json for unit tests (shadows the android.jar stub).
-  testImplementation "org.json:json:20260814"
+  testImplementation "org.json:json:20261213"
 }
 
 // The AAR is published (to Maven Central and GitHub Packages) under the single
