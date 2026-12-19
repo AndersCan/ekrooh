@@ -375,11 +375,13 @@ actions or wrong version comments (templates and local actions included),
 missing `persist-credentials: false`, install scripts in a credentialed job
 (segment-aware, so chained or `npx`/`gem`/`bundle` installs count), any step
 in an OIDC job outside an action-and-line allowlist, any action in a secrets
-job outside an allowlist, non-publish steps in a secrets job, a rename-blind
-docs-only classifier, renamed or
+job outside an allowlist, non-publish steps in a secrets job, renamed or
 skipped required checks, `CODEOWNERS` coverage, a placeholder prebuild hash,
 `Package.swift` drifting from the lockfile, and a FileProvider wider than
 `captures/`.
+
+`security.e2e.test.ts` holds the rename-blind docs-only classifier check: a
+rename from code to Markdown is not docs-only.
 
 `security.android.test.ts` and `security.apple.test.ts` do the same for the
 §5 host invariants (Android WebView, handoff, IPC, manifest and backup rules,
