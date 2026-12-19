@@ -17,7 +17,7 @@ The set of gates every change must pass before it ships: the presence manifest, 
 _Avoid_: "test coverage requirement" (ambiguous — includes metrics-only regimes)
 
 **Presence manifest**:
-The structural rule that every framework-core module (`core/messages`, `core/lib`, `core/server`, `plugins/*`, `web/transports`) ships a co-located `*.test.ts` (or `*.e2e.test.ts` when its tests need real files or processes), barring an explicit exempt list (barrel `index.ts` files, generated bundles, entry points). Catches untested modules the moment they appear.
+The structural rule that every framework-core module (`core/messages`, `core/lib`, `core/sync`, `core/server`, `core/logs`, `core/harness`, `core/runtime.ts`, `plugins`, `web`) ships a co-located `*.test.ts` (or `*.e2e.test.ts` when its tests need real files or processes), barring an explicit exempt list (barrel `index.ts` files, generated bundles, entry points). Catches untested modules the moment they appear.
 _Avoid_: "test-per-module rule"
 
 **Coverage floor**:
