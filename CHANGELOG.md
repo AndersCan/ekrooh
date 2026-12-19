@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-19
+
+### Fixed
+
+- `Sync.publish` notifies `onChange` listeners when it changes this device's own value. Before, a listener could miss that change.
+- After the system clock steps back, a device heard just before the step is no longer dropped from `Sync.connected()` early.
+- When more than 16 devices are kept, `Sync.values()` evicts the one that disconnected earliest, not an arbitrary one.
+
 ## [0.9.0] - 2026-12-13
 
 ### Fixed
