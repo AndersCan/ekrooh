@@ -128,7 +128,9 @@ jobs:
           - os: macos-latest
             host: darwin
             platform: android
-    runs-on: ${{ matrix.os }}
+    # PRs without the `macos` label: the darwin row reports on ubuntu with every step off (it repeats the
+    # linux Gradle build); push, schedule and dispatch build on macOS.
+    runs-on: ${{ (matrix.host == 'darwin' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'macos')) && 'ubuntu-latest' || matrix.os }}
     timeout-minutes: 30
     name: ${{ matrix.host }}-${{ matrix.platform }}
     needs: changes
@@ -138,7 +140,7 @@ jobs:
     # (fail-safe: runs unless the diff is known to be docs-only).
     if: ${{ !cancelled() }}
     env:
-      RUN: ${{ needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+      RUN: ${{ needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && !(matrix.host == 'darwin' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'macos')) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.RUN == 'true'
@@ -376,8 +378,8 @@ jobs:
     name: desktop (macOS app smoke)
     needs: changes
     # Fail-safe: runs unless the diff is known to be docs-only (also when the
-    # `changes` job itself failed).
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    # `changes` job itself failed). On PRs only with the `macos` label.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'macos'))) }}
     runs-on: macos-latest
     timeout-minutes: 20
     # Test builds keep the server log tail on screen when a device journey
