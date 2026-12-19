@@ -54,7 +54,11 @@ fi
 case "$url" in
   *maven-metadata.xml) exit 22 ;;
   *"/upload?"*) echo 3f2a1b4c-0000-4000-8000-000000000001; exit 0 ;;
-  *"/status?"*) echo '{"deploymentState":"VALIDATING"}'; exit 0 ;;
+  *"/status?"*)
+    [ -z "${FAIL_STATUS:-}" ] || exit 56
+    echo '{"deploymentState":"VALIDATING"}'
+    exit 0
+    ;;
 esac
 exit 22
 EOF
@@ -99,5 +103,18 @@ grep -q '3f2a1b4c-0000-4000-8000-000000000001' "$ERR" ||
 grep -q 'before re-running' "$ERR" ||
   fail "central timeout message does not tell the operator to check the deployment before re-running"
 ok "central timeout names deployment 3f2a1b4c-0000-4000-8000-000000000001 and says what to do"
+
+# Case 3: the upload succeeds but a status call fails; the exit must be non-zero
+# and the message must name the deployment and say to check the Portal first.
+: >"$WORK/calls.log"
+ERR="$WORK/central-status.err"
+if FAIL_STATUS=1 SONATYPE_USERNAME=u SONATYPE_PASSWORD=p "$SCRIPT" central "$OUT" bare-host 1.0.0 >/dev/null 2>"$ERR"; then
+  fail "central should fail when the status call fails"
+fi
+grep -q '3f2a1b4c-0000-4000-8000-000000000001' "$ERR" ||
+  fail "central status-failure message does not name the deployment id"
+grep -q 'before re-running' "$ERR" ||
+  fail "central status-failure message does not tell the operator to check the deployment before re-running"
+ok "central status failure names deployment 3f2a1b4c-0000-4000-8000-000000000001 and says what to do"
 
 echo "publish-maven.sh uploads: all checks passed"

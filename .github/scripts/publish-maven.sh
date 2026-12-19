@@ -149,7 +149,8 @@ central() {
   echo "Central Portal deployment $id uploaded; waiting for it to publish"
   # Validation plus publishing usually takes a few minutes; allow 40.
   for _ in $(seq 1 160); do
-    body="$(curl -fsS -X POST -H @"$hdr" "$CENTRAL/status?id=$id")"
+    body="$(curl -fsS -X POST -H @"$hdr" "$CENTRAL/status?id=$id")" ||
+      die "Central Portal deployment $id: status check failed. Check it in the Central Portal and wait for it or drop it before re-running: a re-run uploads a new bundle until repo1.maven.org serves the POM"
     state="$(jq -r '.deploymentState' <<<"$body")"
     case "$state" in
       PUBLISHING | PUBLISHED)
