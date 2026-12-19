@@ -241,3 +241,76 @@ test('push and pull_request triggers both list the workspace manifests', () => {
     }
   }
 });
+
+/**
+ * Strips the YAML/shell quotes around one path.
+ * @param {string} entry
+ * @returns {string}
+ */
+function unquote(entry: string): string {
+  return entry.replace(/^'(.*)'$/, '$1');
+}
+
+/**
+ * The pathspec the gate passes after `git diff --quiet HEAD^1 HEAD --`.
+ * @returns {string[]}
+ */
+function gatePathspec(): string[] {
+  const line = gateScript()
+    .split('\n')
+    .find((text) => text.includes('git diff --quiet'));
+  assert.ok(line, 'the gate has no git diff line');
+  const tail = line.slice(line.indexOf(' -- ') + 4).replace(/;.*$/, '');
+  return tail.trim().split(/\s+/).map(unquote);
+}
+
+/**
+ * The `paths:` entries of one trigger, quotes removed.
+ * @param {string} event
+ * @returns {string[]}
+ */
+function triggerPathEntries(event: string): string[] {
+  const entries: string[] = [];
+  for (const line of triggerPaths(event).split('\n')) {
+    const match = line.match(/^ {6}- (.+)$/);
+    if (match) entries.push(unquote(match[1]));
+  }
+  return entries;
+}
+
+interface IsCoveredByGateOptions {
+  pathspec: string[];
+}
+
+/**
+ * True when the gate pathspec tests this trigger entry. A `dir/**` entry is covered by
+ * its directory, and every other entry must appear in the pathspec verbatim.
+ * @param {string} entry
+ * @param {IsCoveredByGateOptions} options
+ * @returns {boolean}
+ */
+function isCoveredByGate(
+  entry: string,
+  options: IsCoveredByGateOptions,
+): boolean {
+  if (options.pathspec.includes(entry)) return true;
+  return entry.endsWith('/**') && options.pathspec.includes(entry.slice(0, -3));
+}
+
+/**
+ * Pull-request triggers that only start the web job (it installs this PR's packed
+ * package). Android and iOS are gated by `needs.changes`, so the gate leaves these out.
+ */
+const WEB_ONLY_PATHS = ['core/**', 'plugins/**', 'web/**', 'vite.config.js'];
+
+test('every paths: entry of the push and pull_request triggers is covered by the gate pathspec', () => {
+  const pathspec = gatePathspec();
+  const missing = new Set();
+  for (const event of ['push', 'pull_request']) {
+    for (const entry of triggerPathEntries(event)) {
+      if (WEB_ONLY_PATHS.includes(entry)) continue;
+      if (!isCoveredByGate(entry, { pathspec })) missing.add(entry);
+    }
+  }
+  assert.deepEqual([...missing], [], 'paths missing from the gate pathspec');
+});
