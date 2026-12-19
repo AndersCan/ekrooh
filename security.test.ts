@@ -844,7 +844,14 @@ describe('CI and release invariants (docs/security.md §6)', () => {
         steps.indexOf(audit) > steps.indexOf(prunes[0]),
       /** The audit gate fails closed, so it must not be continue-on-error. */
       auditBlocking: audit?.['continue-on-error'] === undefined,
-    }).toEqual({ audit: true, afterPrune: true, auditBlocking: true });
+      /** Nothing may mask its exit code (`|| true`, `; :`, `|| exit 0`, ...). */
+      auditRun: lines(audit?.run),
+    }).toEqual({
+      audit: true,
+      afterPrune: true,
+      auditBlocking: true,
+      auditRun: ['npm audit --audit-level=high'],
+    });
     const scanArgs = osv?.with?.['scan-args'];
     const args = (typeof scanArgs === 'string' ? scanArgs : '')
       .split(/\s+/)
@@ -912,6 +919,12 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect(resolve, 'buildEnvironment step').toBeGreaterThanOrEqual(0);
     expect(device, 'device test step').toBeGreaterThanOrEqual(0);
     expect(resolve).toBeLessThan(device);
+    /** A skipped or non-blocking resolve step never warms the Gradle home. */
+    const resolveStep = steps[resolve];
+    expect({
+      if: resolveStep?.if,
+      continueOnError: resolveStep?.['continue-on-error'],
+    }).toEqual({ if: undefined, continueOnError: undefined });
   });
 
   it('device CI builds keep diagnostics on; the release build never does', () => {
