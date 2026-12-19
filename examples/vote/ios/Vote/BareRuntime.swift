@@ -237,7 +237,9 @@ final class BareRuntime {
   private static func devServerAnswers() async -> Bool {
     guard let url = URL(string: "\(devServerURL)/@vite/client") else { return false }
     let configuration = URLSessionConfiguration.ephemeral
-    configuration.timeoutIntervalForRequest = 10
+    // A refused connection fails at once; only an accepted but unanswered
+    // request waits this long. On a loaded CI runner 10 s was not enough.
+    configuration.timeoutIntervalForRequest = 30
     let session = URLSession(configuration: configuration)
     return await withCheckedContinuation { continuation in
       session.dataTask(with: url) { _, response, error in
