@@ -161,26 +161,27 @@ function extractDeclExports(file: string): Set<string> {
   return names;
 }
 
+/**
+ * Captures: 1 default binding, 2 named bindings, 3 specifier. Any mix of the
+ * default, named and namespace forms matches, so the subpath check runs.
+ */
 const importRe =
-  /import\s+(?:type\s*)?(?:\{([^}]+)\}|\* as \w+)(?:\s*,\s*\{([^}]+)\})?\s*from\s*["'](@ekrooh\/bare[^"']+)["']/g;
+  /import\s+(?:type\s+)?(?:(\w+)\s*(?:,\s*)?)?(?:\{([^}]+)\}|\*\s*as\s+\w+)?\s*from\s*["'](@ekrooh\/bare[^"']+)["']/g;
 
 let importCount = 0;
 for (const page of pages) {
   const source = read(page);
   for (const m of source.matchAll(importRe)) {
     const specifier = m[3];
-    const names = [
-      ...(m[1] ? m[1].split(',') : []),
-      ...(m[2] ? m[2].split(',') : []),
-    ]
-      .map((s) =>
-        s
-          .trim()
-          .replace(/^type\s+/, '')
-          .split(' as ')[0]
-          .trim(),
-      )
-      .filter(Boolean);
+    const bindings = m[2] ? m[2].split(',') : [];
+    const cleaned = bindings.map((s) =>
+      s
+        .trim()
+        .replace(/^type\s+/, '')
+        .split(' as ')[0]
+        .trim(),
+    );
+    const names = cleaned.filter(Boolean);
     importCount++;
 
     const subpath =
@@ -395,7 +396,9 @@ const DENYLIST: [RegExp, string][] = [
   [/\?token=/, 'there is no `?token=` auth path'],
 ];
 // `?token=` is only allowed where a page explains that it does not exist.
-const NEGATION = /\b(no|never|removed|not)\b/i;
+// A bare "not" does not count: "(not for production)" is usage, not denial.
+const NEGATION =
+  /\b(no|never|removed|does not exist|do not exist|doesn't exist|not exist|not supported|not accepted|no longer)\b/i;
 
 function readmes(dir: string): string[] {
   const out = [];
