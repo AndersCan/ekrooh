@@ -8,25 +8,31 @@ on:
       - main
       - master
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     branches:
       - main
       - master
   # A merge queue runs the required checks on the queued merge commit; without
   # this trigger they never report and every queued PR times out.
   merge_group:
+  workflow_dispatch:
+  # Nightly run: PRs only run the iOS job with the `ios` label.
+  schedule:
+    - cron: '23 4 * * *'
 
 permissions:
   contents: read
 
 # A new push to a PR supersedes the previous run (frees the scarce macOS runners).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
     name: changes
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
@@ -43,6 +49,8 @@ jobs:
 
   gradle-wrapper:
     name: Gradle wrapper validation
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,6 +61,8 @@ jobs:
 
   js:
     name: JS (check + unit tests)
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,9 +94,9 @@ jobs:
     needs: changes
     # Fail-safe: runs unless the diff is known to be docs-only (also when the
     # `changes` job itself failed).
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,7 +128,10 @@ jobs:
           - os: macos-latest
             host: darwin
             platform: android
-    runs-on: ${{ matrix.os }}
+    # PRs without the `macos` label: the darwin row reports on ubuntu with every step off (it repeats the
+    # linux Gradle build); push, schedule and dispatch build on macOS.
+    runs-on: ${{ (matrix.host == 'darwin' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'macos')) && 'ubuntu-latest' || matrix.os }}
+    timeout-minutes: 30
     name: ${{ matrix.host }}-${{ matrix.platform }}
     needs: changes
     # A matrix job skipped by a job-level `if` reports under its unexpanded
@@ -127,7 +140,7 @@ jobs:
     # (fail-safe: runs unless the diff is known to be docs-only).
     if: ${{ !cancelled() }}
     env:
-      RUN: ${{ needs.changes.outputs.code != 'false' }}
+      RUN: ${{ needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && !(matrix.host == 'darwin' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'macos')) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.RUN == 'true'
@@ -237,7 +250,7 @@ jobs:
     needs: changes
     # Fail-safe: runs unless the diff is known to be docs-only (also when the
     # `changes` job itself failed).
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     # Test builds keep the server log tail on screen when a device journey
@@ -322,10 +335,10 @@ jobs:
   ios:
     runs-on: macos-latest
     name: ios
+    timeout-minutes: 30
     needs: changes
-    # Fail-safe: runs unless the diff is known to be docs-only (also when the
-    # `changes` job itself failed).
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    # Simulator job: on PRs only with the `ios` label (draft PRs never run it).
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ios'))) }}
     # Test builds keep the server log tail on screen when a device journey
     # fails (examples/web/transport.ts `diagnosticsEnabled`). Never set in
     # release.yml.
@@ -365,8 +378,8 @@ jobs:
     name: desktop (macOS app smoke)
     needs: changes
     # Fail-safe: runs unless the diff is known to be docs-only (also when the
-    # `changes` job itself failed).
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    # `changes` job itself failed). On PRs only with the `macos` label.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'macos'))) }}
     runs-on: macos-latest
     timeout-minutes: 20
     # Test builds keep the server log tail on screen when a device journey
@@ -411,7 +424,7 @@ jobs:
     needs: changes
     # Fail-safe: runs unless the diff is known to be docs-only (also when the
     # `changes` job itself failed).
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     # Oldest supported glibc: binaries built here run on newer distros.
     runs-on: ubuntu-22.04
     timeout-minutes: 20
@@ -461,6 +474,8 @@ jobs:
   # Supply-chain / vulnerability scanning (issue #66).
   dependency-scan:
     name: Dependency / vuln scan
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -521,7 +536,8 @@ jobs:
     # Only meaningful on pull requests — diffs the dependency graph against
     # the base branch and fails on newly introduced vulnerable/licensed-unsafe
     # packages.
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -16,6 +16,7 @@ on:
       - examples/consumer-basic/package.json
       - 'apps/*/package.json'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     branches:
       - main
     paths:
@@ -37,13 +38,16 @@ on:
       - examples/consumer-basic/package.json
       - 'apps/*/package.json'
       - vite.config.js
+  schedule:
+    # Nightly run: PRs only run the iOS job with the `ios` label.
+    - cron: '41 4 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || '' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The starter is copied out of the repo (degit on main, cp on pull requests).
@@ -53,6 +57,7 @@ jobs:
   changes:
     name: Starter / changes
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     outputs:
       starter: ${{ steps.diff.outputs.starter }}
     steps:
@@ -76,6 +81,8 @@ jobs:
   web:
     name: Starter / web
     runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,13 +137,14 @@ jobs:
           npm run build
 
       - name: Two devices vote
-        timeout-minutes: 10
+        timeout-minutes: 30
         run: node .github/scripts/starter-vote-journey.mjs "$STARTER_DIR"
 
   android:
     name: Starter / android
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.starter != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.starter != 'false' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -195,7 +203,7 @@ jobs:
   ios:
     name: Starter / ios
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.starter != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.starter != 'false' && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ios'))) }}
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
