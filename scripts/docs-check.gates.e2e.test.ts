@@ -1,0 +1,104 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DOCS = path.join(ROOT, 'apps/docs/src/content/docs');
+
+// Each probe is one docs page. Its name is the marker the output is grepped for.
+const PROBES: Record<string, string[]> = {
+  'probe-gd-control': [
+    'Open `http://127.0.0.1:8080/?token=abc123` to test it.',
+  ],
+  'probe-gd-not-prod': [
+    'Open `http://127.0.0.1:8080/?token=abc123` to test it (not for production).',
+  ],
+  'probe-gd-legit': ['There is no `?token=` query-param path.'],
+  'probe-gb-named': [
+    "import { noSuchExport } from '@ekrooh/bare/noSuchSubpath';",
+  ],
+  'probe-gb-default': ["import Other from '@ekrooh/bare/noSuchSubpath';"],
+  'probe-gb-default-named': [
+    "import Other, { noSuchExport } from '@ekrooh/bare/noSuchSubpath';",
+  ],
+};
+
+interface PageForOptions {
+  lines: string[];
+}
+
+function pageFor(name: string, options: PageForOptions): string {
+  const isImport = name.startsWith('probe-gb');
+  const body = isImport ? ['```js', ...options.lines, '```'] : options.lines;
+  return ['---', 'title: probe', '---', '', ...body, ''].join('\n');
+}
+
+let output = '';
+
+beforeAll(() => {
+  for (const [name, lines] of Object.entries(PROBES)) {
+    fs.writeFileSync(path.join(DOCS, `${name}.mdx`), pageFor(name, { lines }));
+  }
+  /**
+   * The script exits 1 on any failure, including the unrelated missing dist/,
+   * so the exit status is ignored and only the reported lines are read.
+   */
+  const run = spawnSync('node', ['scripts/docs-check.ts'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 280_000,
+  });
+  output = `${run.stdout}${run.stderr}`;
+}, 300_000);
+
+afterAll(() => {
+  for (const name of Object.keys(PROBES)) {
+    fs.rmSync(path.join(DOCS, `${name}.mdx`), { force: true });
+  }
+});
+
+function reportedLines(name: string): string[] {
+  return output.split('\n').filter((line) => line.includes(`${name}.mdx`));
+}
+
+describe('docs-check Gate D: ?token= exemption', () => {
+  it('flags a ?token= usage line with no negation', () => {
+    expect(reportedLines('probe-gd-control')).toEqual([
+      expect.stringContaining('there is no `?token=` auth path'),
+    ]);
+  });
+
+  it('flags a ?token= usage line whose only "not" is a parenthetical', () => {
+    expect(reportedLines('probe-gd-not-prod')).toEqual([
+      expect.stringContaining('there is no `?token=` auth path'),
+    ]);
+  });
+
+  it('keeps passing a line that says the ?token= path does not exist', () => {
+    expect(reportedLines('probe-gd-legit')).toEqual([]);
+  });
+});
+
+describe('docs-check Gate B: @ekrooh/bare imports', () => {
+  const unknown = 'unknown subpath @ekrooh/bare/noSuchSubpath';
+
+  it('checks the subpath of a named-only import', () => {
+    expect(reportedLines('probe-gb-named')).toEqual([
+      expect.stringContaining(unknown),
+    ]);
+  });
+
+  it('checks the subpath of a default-only import', () => {
+    expect(reportedLines('probe-gb-default')).toEqual([
+      expect.stringContaining(unknown),
+    ]);
+  });
+
+  it('checks the subpath of a default plus named import', () => {
+    expect(reportedLines('probe-gb-default-named')).toEqual([
+      expect.stringContaining(unknown),
+    ]);
+  });
+});
