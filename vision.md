@@ -7,6 +7,14 @@ boring bootstrap (wire protocol, plugin contracts, transports, Android and iOS
 hosts) that lets an app run across platforms and enables **p2p** technology. It
 is plumbing, not a product.
 
+Someone who can build a web page can ship a phone app whose devices talk directly
+to each other, with no server to run.
+
+Ekrooh starts an app and pauses it, so its author does not have to. When someone
+leaves while a transfer is running, Ekrooh helps finish it, as far as the phone
+allows. Otherwise nothing runs in the background. What is sent is the app's
+business.
+
 ## Goal
 
 Give justus (and future apps) a stable, distributable foundation: cross-platform
