@@ -40,6 +40,8 @@ Ekrooh starts an app and pauses it, so its author does not have to. When someone
 
    _Done when:_ CI passes values between the last release and the new one, both ways. justus and the starter run 1.0.0. The release notes list what is promised. That covers Ekrooh's own surfaces, not `@mantaq/core`, which we pin to an exact version until it reaches its own 1.0.
 
+   Other apps built on Ekrooh do not hold up 1.0. Each moves to it when it needs a fix from a newer release.
+
 ## Not doing
 
 - Quiet catch-up, timed wake-ups or an always-on phone. Background work happens only once a transfer has started.
