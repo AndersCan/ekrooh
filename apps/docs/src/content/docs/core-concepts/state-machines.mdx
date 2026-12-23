@@ -55,10 +55,28 @@ transport error. The machine uses an injected `Clock`, so tests run on a
 {/* docs-check: skip */}
 
 ```ts
-import { Actor, RealClock, state, event } from '@mantaq/core';
+import { Actor, event, machine, state } from '@mantaq/core';
 
 const idle = state('idle')();
 const open = state('open')();
 const openEvent = event('OPEN')();
-// ...wire transitions with .on(openEvent, { target: open })
+
+const door = machine('door', {
+  create: ({ clock }) => ({
+    actor: Actor({
+      clock,
+      inputs: [openEvent],
+      states: [idle, open],
+      initial: idle,
+      setup: (builder) => {
+        builder
+          .state(idle)
+          .on(openEvent, { to: [open], handler: () => ({ state: open }) });
+      },
+    }),
+  }),
+});
+
+const { actor } = door.create(); // real time; pass a VirtualClock in tests
+actor.send(openEvent.create());
 ```

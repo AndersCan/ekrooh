@@ -5,7 +5,7 @@ import { createConnectionMachine } from './connection-machine';
 function machine(
   overrides: Partial<Parameters<typeof createConnectionMachine>[0]> = {},
 ) {
-  const clock = new VirtualClock();
+  const clock = VirtualClock();
   const m = createConnectionMachine({
     url: 'ws://test',
     maxRetries: 3,

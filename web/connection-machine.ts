@@ -1,7 +1,7 @@
 import {
   Actor,
-  RealClock,
   event,
+  machine,
   state,
   type Clock,
   type Snapshot,
@@ -102,6 +102,11 @@ type ConnectionContext = {
   replaced: boolean;
 };
 
+interface ContextHandle {
+  get(): ConnectionContext;
+  set(next: ConnectionContext): void;
+}
+
 export interface ConnectionMachine {
   url(): string;
   state(): ConnectionStateName;
@@ -133,7 +138,6 @@ export interface ConnectionMachine {
 export function createConnectionMachine(
   options: ConnectionMachineOptions,
 ): ConnectionMachine {
-  const clockImpl = options.clock ?? new RealClock();
   const minBootWindowMs = options.minBootWindowMs ?? DEFAULT_MIN_BOOT_WINDOW_MS;
   const stableMs = options.stableMs ?? DEFAULT_STABLE_MS;
   const replacedBackoffMs =
@@ -141,7 +145,7 @@ export function createConnectionMachine(
   const openTimeoutMs = options.openTimeoutMs ?? DEFAULT_OPEN_TIMEOUT_MS;
   const random = options.random ?? Math.random;
 
-  const context: ConnectionContext = {
+  const initialContext: ConnectionContext = {
     url: options.url,
     maxRetries: options.maxRetries,
     initialBackoffMs: options.initialBackoffMs,
@@ -152,155 +156,228 @@ export function createConnectionMachine(
     replaced: false,
   };
 
-  const actor = new Actor({
-    inputs: [
-      loginOk,
-      loginFail,
-      socketOpen,
-      socketClose,
-      socketReplaced,
-      wake,
-      close,
-    ],
-    internal: [retryTimer, stableTimer, openTimeout],
-    outputs: [],
-    states: [
-      idleState,
-      openingState,
-      connectedState,
-      backoffState,
-      gaveUpState,
-      closedState,
-    ],
-    initial: idleState,
-    clock: clockImpl,
-    context,
-    setup: (m) => {
-      m.effect(backoffState, ({ signal, context, clock, emit }) => {
-        const s = context.get();
-        let delay: number;
-        if (s.replaced) {
-          delay = replacedBackoffMs;
-        } else {
-          const capped = Math.min(
-            s.initialBackoffMs * 2 ** (s.retries - 1),
-            s.maxBackoffMs,
-          );
-          // Equal jitter: half the capped delay is fixed, half is random, so
-          // clients spread out but no retry ever fires at ~0ms.
-          const r = Math.max(0, Math.min(1, random()));
-          delay = Math.floor(capped / 2 + (capped / 2) * r);
-        }
-        clock.setTimeout(
-          delay,
-          () => {
-            if (signal.aborted) return;
-            emit({ type: 'RETRY_TIMER' });
-          },
-          { signal },
-        );
-      });
-      m.effect(connectedState, ({ signal, clock, emit }) => {
-        clock.setTimeout(
-          stableMs,
-          () => {
-            if (signal.aborted) return;
-            emit({ type: 'STABLE_TIMER' });
-          },
-          { signal },
-        );
-      });
-      m.effect(openingState, ({ signal, clock, emit }) => {
-        clock.setTimeout(
-          openTimeoutMs,
-          () => {
-            if (signal.aborted) return;
-            emit({ type: 'OPEN_TIMEOUT' });
-          },
-          { signal },
-        );
-      });
+  const { actor } = machine('connection', {
+    create: ({ clock }) => ({
+      actor: Actor({
+        inputs: [
+          loginOk,
+          loginFail,
+          socketOpen,
+          socketClose,
+          socketReplaced,
+          wake,
+          close,
+        ],
+        internal: [retryTimer, stableTimer, openTimeout],
+        outputs: [],
+        states: [
+          idleState,
+          openingState,
+          connectedState,
+          backoffState,
+          gaveUpState,
+          closedState,
+        ],
+        initial: idleState,
+        clock,
+        context: initialContext,
+        setup: (builder) => {
+          function openFailed(context: ContextHandle) {
+            const current = context.get();
+            /**
+             * A close while still `opening` means the upgrade was rejected and
+             * the `/login` cookie did not ride the handshake. There is no
+             * token-URL fallback — retry (or give up at the cap) on a fresh
+             * socket instead.
+             */
+            const isBootOver =
+              clock.now() - current.bootStartedAt >= minBootWindowMs;
+            const isOutOfRetries =
+              !current.everConnected && current.retries >= current.maxRetries;
+            if (isOutOfRetries && isBootOver) return { state: gaveUpState };
+            context.set({
+              ...current,
+              retries: current.retries + 1,
+              replaced: false,
+            });
+            return { state: backoffState };
+          }
+          const stop = {
+            to: [closedState],
+            handler: () => ({ state: closedState }),
+          };
 
-      m.on(idleState, loginOk, (_event, opts) => {
-        const s = opts!.context.get();
-        opts!.context.set({ ...s, bootStartedAt: clockImpl.now() });
-        return { state: openingState };
-      });
-      // A failed login has no token-URL fallback: fail the queue (the shell
-      // never opens a socket) rather than transitioning to a state that would
-      // flush queued requests. `WAKE` may start over later.
-      m.on(idleState, loginFail, () => ({ state: gaveUpState }));
+          builder
+            .state(idleState)
+            .on(loginOk, {
+              to: [openingState],
+              handler: (_event, { context }) => {
+                context.set({
+                  ...context.get(),
+                  bootStartedAt: clock.now(),
+                });
+                return { state: openingState };
+              },
+            })
+            /**
+             * A failed login has no token-URL fallback: fail the queue (the
+             * shell never opens a socket) rather than transitioning to a state
+             * that would flush queued requests. `WAKE` may start over later.
+             */
+            .on(loginFail, {
+              to: [gaveUpState],
+              handler: () => ({ state: gaveUpState }),
+            })
+            .on(close, stop);
 
-      m.on(openingState, socketOpen, (_event, opts) => {
-        const s = opts!.context.get();
-        // `retries` is not reset here: only a socket that stays open for
-        // `stableMs` proves the connection is healthy again.
-        opts!.context.set({ ...s, everConnected: true, replaced: false });
-        return { state: connectedState };
-      });
-      const openFailed = (ctx: {
-        get(): ConnectionContext;
-        set(next: ConnectionContext): void;
-      }) => {
-        const s = ctx.get();
-        // A close while still `opening` means the upgrade was rejected and the
-        // `/login` cookie did not ride the handshake. There is no token-URL
-        // fallback — retry (or give up at the cap) on a fresh socket instead.
-        if (
-          !s.everConnected &&
-          s.retries >= s.maxRetries &&
-          clockImpl.now() - s.bootStartedAt >= minBootWindowMs
-        ) {
-          return { state: gaveUpState };
-        }
-        ctx.set({ ...s, retries: s.retries + 1, replaced: false });
-        return { state: backoffState };
-      };
-      m.on(openingState, socketClose, (_e, opts) => openFailed(opts!.context));
-      m.on(openingState, openTimeout, (_e, opts) => openFailed(opts!.context));
-      m.on(openingState, socketReplaced, (_e, opts) =>
-        openFailed(opts!.context),
-      );
+          builder
+            .state(openingState)
+            .on(socketOpen, {
+              to: [connectedState],
+              handler: (_event, { context }) => {
+                /**
+                 * `retries` is not reset here: only a socket that stays open
+                 * for `stableMs` proves the connection is healthy again.
+                 */
+                context.set({
+                  ...context.get(),
+                  everConnected: true,
+                  replaced: false,
+                });
+                return { state: connectedState };
+              },
+            })
+            .on(socketClose, {
+              to: [gaveUpState, backoffState],
+              handler: (_event, { context }) => openFailed(context),
+            })
+            .on(openTimeout, {
+              to: [gaveUpState, backoffState],
+              handler: (_event, { context }) => openFailed(context),
+            })
+            .on(socketReplaced, {
+              to: [gaveUpState, backoffState],
+              handler: (_event, { context }) => openFailed(context),
+            })
+            .on(close, stop)
+            .effect({
+              name: 'openTimeout',
+              sends: [openTimeout],
+              fn: (input) => {
+                input.clock.setTimeout(openTimeoutMs, {
+                  cb: () => input.emit(openTimeout.create()),
+                  signal: input.signal,
+                });
+              },
+            });
 
-      m.on(connectedState, stableTimer, (_event, opts) => {
-        const s = opts!.context.get();
-        opts!.context.set({ ...s, retries: 0 });
-        return {};
-      });
-      m.on(connectedState, socketClose, (_event, opts) => {
-        const s = opts!.context.get();
-        opts!.context.set({ ...s, retries: s.retries + 1, replaced: false });
-        return { state: backoffState };
-      });
-      m.on(connectedState, socketReplaced, (_event, opts) => {
-        const s = opts!.context.get();
-        opts!.context.set({ ...s, retries: 0, replaced: true });
-        return { state: backoffState };
-      });
-      m.on(backoffState, retryTimer, () => ({ state: openingState }));
-      m.on(backoffState, wake, () => ({ state: openingState }));
-      // Defensive: a stray close while backing off (no socket exists) is a
-      // true no-op — returning the same state would RE-ENTER backoff and
-      // reset the pending retry timer.
-      m.on(backoffState, socketClose, () => ({}));
-      m.on(backoffState, socketReplaced, () => ({}));
-      m.on(gaveUpState, wake, (_event, opts) => {
-        const s = opts!.context.get();
-        opts!.context.set({ ...s, retries: 0, replaced: false });
-        return { state: idleState };
-      });
+          builder
+            .state(connectedState)
+            .on(stableTimer, {
+              handler: (_event, { context }) => {
+                context.set({ ...context.get(), retries: 0 });
+                return {};
+              },
+            })
+            .on(socketClose, {
+              to: [backoffState],
+              handler: (_event, { context }) => {
+                const current = context.get();
+                context.set({
+                  ...current,
+                  retries: current.retries + 1,
+                  replaced: false,
+                });
+                return { state: backoffState };
+              },
+            })
+            .on(socketReplaced, {
+              to: [backoffState],
+              handler: (_event, { context }) => {
+                context.set({
+                  ...context.get(),
+                  retries: 0,
+                  replaced: true,
+                });
+                return { state: backoffState };
+              },
+            })
+            .on(close, stop)
+            .effect({
+              name: 'stableTimer',
+              sends: [stableTimer],
+              fn: (input) => {
+                input.clock.setTimeout(stableMs, {
+                  cb: () => input.emit(stableTimer.create()),
+                  signal: input.signal,
+                });
+              },
+            });
 
-      for (const from of [
-        idleState,
-        openingState,
-        connectedState,
-        backoffState,
-        gaveUpState,
-      ]) {
-        m.on(from, close, () => ({ state: closedState }));
-      }
-    },
-  });
+          builder
+            .state(backoffState)
+            .on(retryTimer, {
+              to: [openingState],
+              handler: () => ({ state: openingState }),
+            })
+            .on(wake, {
+              to: [openingState],
+              handler: () => ({ state: openingState }),
+            })
+            .on(close, stop)
+            /**
+             * Defensive: a stray close while backing off (no socket exists) is
+             * a true no-op — returning the same state would RE-ENTER backoff
+             * and reset the pending retry timer.
+             */
+            .on(socketClose, { handler: () => ({}) })
+            .on(socketReplaced, { handler: () => ({}) })
+            .effect({
+              name: 'retryTimer',
+              sends: [retryTimer],
+              fn: (input) => {
+                const current = input.context.get();
+                let delay: number;
+                if (current.replaced) {
+                  delay = replacedBackoffMs;
+                } else {
+                  const capped = Math.min(
+                    current.initialBackoffMs * 2 ** (current.retries - 1),
+                    current.maxBackoffMs,
+                  );
+                  /**
+                   * Equal jitter: half the capped delay is fixed, half is
+                   * random, so clients spread out but no retry ever fires at
+                   * ~0ms.
+                   */
+                  const draw = Math.max(0, Math.min(1, random()));
+                  delay = Math.floor(capped / 2 + (capped / 2) * draw);
+                }
+                input.clock.setTimeout(delay, {
+                  cb: () => input.emit(retryTimer.create()),
+                  signal: input.signal,
+                });
+              },
+            });
+
+          builder
+            .state(gaveUpState)
+            .on(wake, {
+              to: [idleState],
+              handler: (_event, { context }) => {
+                context.set({
+                  ...context.get(),
+                  retries: 0,
+                  replaced: false,
+                });
+                return { state: idleState };
+              },
+            })
+            .on(close, stop);
+        },
+      }),
+    }),
+  }).create({ clock: options.clock });
 
   const name = (snapshot: Snapshot<ConnectionContext>) =>
     snapshot.path[0] as ConnectionStateName;
@@ -325,7 +402,9 @@ export function createConnectionMachine(
     sendWake: () => actor.send(wake.create()),
     sendStop: () => actor.send(close.create()),
     onChange(fn) {
-      return actor.on('change', (snapshot) => fn(name(snapshot)));
+      return actor.on('change', {
+        fn: (snapshot) => fn(name(snapshot)),
+      });
     },
   };
 }

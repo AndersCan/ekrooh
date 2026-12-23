@@ -7,6 +7,10 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The connection to the backend uses `@mantaq/core` 0.13.0, before 0.2.0. When it connects, retries and gives up is unchanged. The version is now exact: an app that installs another `@mantaq/core` keeps its own copy next to it, and the two do not affect each other.
+
 ## [0.9.1] - 2026-12-19
 
 ### Fixed
