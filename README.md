@@ -87,6 +87,7 @@ details:
 About the project:
 
 - [`vision.md`](vision.md): what Ekrooh is and is not.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md): what comes next.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to contribute.
 - [`SECURITY.md`](SECURITY.md): how to report a vulnerability.
 - [`CHANGELOG.md`](CHANGELOG.md) and [`RELEASING.md`](RELEASING.md): releases.
