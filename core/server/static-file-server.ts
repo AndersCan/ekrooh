@@ -144,13 +144,19 @@ const MAX_LOGGED_REASON_CHARS = 200;
 const UPGRADE_REJECTION_LOG_LIMIT = 10;
 const UPGRADE_REJECTION_LOG_WINDOW_MS = 10_000;
 
-/** Rate limiter for upgrade-rejection log lines. Each window logs up to
- * `limit` lines; the first rejection of a later window first reports how
- * many were suppressed in the one before it. */
+/** Rate limiter for `[loopback] <label>:` log lines (upgrade rejections by
+ * default). Each window logs up to `limit` lines; the first rejection of a
+ * later window first reports how many were suppressed in the one before it. */
 export function createRejectionLogger(
   log: (line: string) => void,
-  options: { limit?: number; windowMs?: number; now?: () => number } = {},
+  options: {
+    label?: string;
+    limit?: number;
+    windowMs?: number;
+    now?: () => number;
+  } = {},
 ): (reason: string) => void {
+  const label = options.label ?? 'upgrade rejected';
   const limit = options.limit ?? UPGRADE_REJECTION_LOG_LIMIT;
   const windowMs = options.windowMs ?? UPGRADE_REJECTION_LOG_WINDOW_MS;
   const now = options.now ?? Date.now;
@@ -161,9 +167,7 @@ export function createRejectionLogger(
     const t = now();
     if (t - windowStart >= windowMs) {
       if (suppressed > 0) {
-        log(
-          `[loopback] upgrade rejected: ${suppressed} more rejections suppressed`,
-        );
+        log(`[loopback] ${label}: ${suppressed} more rejections suppressed`);
       }
       windowStart = t;
       logged = 0;
@@ -178,7 +182,7 @@ export function createRejectionLogger(
       reason.length > MAX_LOGGED_REASON_CHARS
         ? `${reason.slice(0, MAX_LOGGED_REASON_CHARS)}…`
         : reason;
-    log(`[loopback] upgrade rejected: ${text}`);
+    log(`[loopback] ${label}: ${text}`);
   };
 }
 
@@ -562,6 +566,10 @@ export function createLoopbackServer(
   const logUpgradeRejection = createRejectionLogger((line) =>
     console.error(line),
   );
+  // Its own window, so a looping client cannot starve the upgrade lines.
+  const logLoginRefusal = createRejectionLogger((line) => console.error(line), {
+    label: 'login refused',
+  });
 
   /** `Cross-Origin-Resource-Policy` stops another site embedding a gated
    * response (`<img>`, `<script>`) even if a credential rode along. CORP
@@ -629,6 +637,7 @@ export function createLoopbackServer(
         (body) => {
           const verdict = gate.login(body, req.headers);
           if (!verdict.ok) {
+            logLoginRefusal(`${verdict.status}, ${verdict.reason}`);
             writeError(res, verdict.status, 'Unauthorized');
             return;
           }

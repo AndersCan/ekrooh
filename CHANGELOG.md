@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `MessageTransport.reconnect()` tries again now after a given-up login or while waiting to reconnect, so an app's Retry button can recover. It does nothing while connected, connecting or closed.
+
+### Fixed
+
+- A refused `/login` is logged once per refusal with its reason (one-time code already used, or unknown or expired code), rate limited like upgrade rejections. The credential is never logged.
+
 ## [0.9.1] - 2026-12-19
 
 ### Fixed

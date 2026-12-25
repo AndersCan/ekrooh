@@ -14,10 +14,11 @@ export type GateVerdict =
 
 /** The answer to a `POST /login` body. `cookie` is the `Set-Cookie` value to
  * send, or null when auth is off. A refused login is a 401 (bad credential) or
- * a 409 (a replay of the bootstrap nonce another document already spent). */
+ * a 409 (a replay of the bootstrap nonce another document already spent), with
+ * a fixed `reason` for the server log. The reason never carries the credential. */
 export type LoginVerdict =
   | { ok: true; cookie: string | null }
-  | { ok: false; status: 401 | 409 };
+  | { ok: false; status: 401 | 409; reason: string };
 
 export interface LoopbackGateOptions {
   /** Require the session credential. Off only for the dev backend. */
@@ -362,7 +363,17 @@ export function createLoopbackGate(options: LoopbackGateOptions): LoopbackGate {
         const spent =
           spentBootstrapNonce !== null &&
           secretEquals(credential, spentBootstrapNonce);
-        return { ok: false, status: spent ? 409 : 401 };
+        return spent
+          ? {
+              ok: false,
+              status: 409,
+              reason: 'one-time code already used and no session',
+            }
+          : {
+              ok: false,
+              status: 401,
+              reason: 'unknown or expired code and no session',
+            };
       }
       if (byBootstrap) {
         spentBootstrapNonce = nonce;

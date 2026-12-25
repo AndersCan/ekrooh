@@ -195,17 +195,34 @@ describe('createLoopbackGate', () => {
     expect(gate.login(nonce, { host: HOST })).toEqual({
       ok: false,
       status: 409,
+      reason: 'one-time code already used and no session',
     });
     expect(gate.login('nope', { host: HOST })).toEqual({
       ok: false,
       status: 401,
+      reason: 'unknown or expired code and no session',
     });
+  });
+
+  it('names why a login was refused, never the credential', () => {
+    const gate = boundGate();
+    const nonce = gate.bootstrap();
+    gate.login(nonce, { host: HOST });
+    const replay = gate.login(nonce, { host: HOST });
+    const unknown = gate.login('guessed-credential', { host: HOST });
+    expect(replay).toMatchObject({ ok: false, status: 409 });
+    expect(unknown).toMatchObject({ ok: false, status: 401 });
+    const text = JSON.stringify([replay, unknown]);
+    expect(text).not.toContain(nonce);
+    expect(text).not.toContain('guessed-credential');
+    expect(text).not.toContain(TOKEN);
   });
 
   it('never accepts the raw session token as a login body', () => {
     expect(boundGate().login(TOKEN, { host: HOST })).toEqual({
       ok: false,
       status: 401,
+      reason: 'unknown or expired code and no session',
     });
   });
 
@@ -352,6 +369,7 @@ describe('createLoopbackGate', () => {
       expect(gate.login(nonce, { host: HOST })).toEqual({
         ok: false,
         status: 401,
+        reason: 'unknown or expired code and no session',
       });
       expect(gate.bootstrap()).toBe('');
       // A live session still re-logs in after expiry (the reload path).
@@ -418,7 +436,11 @@ describe('createLoopbackGate', () => {
       // What the server does for POST /login: admit as public, then login.
       const login = { host: HOST, origin: ORIGIN };
       expect(gate.admitRequest(login, 'public')).toEqual({ ok: true });
-      expect(gate.login(nonce, login)).toEqual({ ok: false, status: 401 });
+      expect(gate.login(nonce, login)).toEqual({
+        ok: false,
+        status: 401,
+        reason: 'unknown or expired code and no session',
+      });
     });
 
     it('accepts the nonce within a custom lifetime', () => {

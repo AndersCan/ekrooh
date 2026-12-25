@@ -1258,3 +1258,102 @@ describe('createWebSocketTransport stale-socket guards (adv-E-3)', () => {
     expect(hung.sent).toHaveLength(0);
   });
 });
+
+describe('createWebSocketTransport reconnect()', () => {
+  const invoke = (requestId: string) =>
+    [
+      MessageType.ENVELOPE,
+      {
+        type: 'INVOKE_REQUEST',
+        pluginId: 'core.health',
+        event: 'health.ping',
+        requestId,
+      },
+      null,
+    ] as const;
+
+  it('after two spent-login 409s, send() alone does not log in but reconnect() then send() does', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('window', { __ekrooh: { bootstrap: 'one-time-nonce' } });
+      const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 409 });
+      vi.stubGlobal('fetch', fetchMock);
+      const transport = createWebSocketTransport('ws://test');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      transport.send(...invoke('refused'));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(FakeWebSocket.instances).toHaveLength(0);
+
+      fetchMock.mockResolvedValue({ ok: true });
+      transport.reconnect?.();
+      transport.send(...invoke('queued'));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(lastSocket().url).toBe('ws://test');
+      lastSocket().open();
+      expect(lastSocket().sent).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('fails the request queued after reconnect() with the login error when login is rejected again', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('window', { __ekrooh: { bootstrap: 'one-time-nonce' } });
+      const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 409 });
+      vi.stubGlobal('fetch', fetchMock);
+      const transport = createWebSocketTransport('ws://test');
+      await vi.advanceTimersByTimeAsync(500);
+      const headers: PluginInvokeResponseHeader[] = [];
+      transport.subscribe((m) => headers.push(m.header as never));
+
+      transport.reconnect?.();
+      transport.send(...invoke('queued'));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(FakeWebSocket.instances).toHaveLength(0);
+      expect(headers.map((h) => h.requestId)).toEqual(['queued']);
+      expect(headers[0]?.error?.message).toContain('session login rejected');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does nothing while connected: no second socket opens', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('window', { __ekrooh: { bootstrap: 'one-time-nonce' } });
+      const transport = createWebSocketTransport('ws://test');
+      await vi.advanceTimersByTimeAsync(500);
+      lastSocket().open();
+      transport.reconnect?.();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(FakeWebSocket.instances).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does nothing after close()', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('window', { __ekrooh: { bootstrap: 'one-time-nonce' } });
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+      vi.stubGlobal('fetch', fetchMock);
+      const transport = createWebSocketTransport('ws://test');
+      await vi.advanceTimersByTimeAsync(500);
+      transport.close?.();
+      const posts = fetchMock.mock.calls.length;
+      transport.reconnect?.();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetchMock).toHaveBeenCalledTimes(posts);
+      expect(FakeWebSocket.instances).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
