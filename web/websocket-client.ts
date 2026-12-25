@@ -165,6 +165,12 @@ export interface MessageTransport {
    * `TRANSPORT_ERROR`. Later sends fail the same way. Optional so existing
    * custom transports still satisfy the interface. */
   close?(): void;
+  /** Call from a person's Retry. After a given-up login, or while waiting to
+   * reconnect, tries again now. Does nothing while connected, connecting or
+   * closed. Never call it from a timer: a polling page must not post `/login`
+   * on every tick. Optional so existing custom transports still satisfy the
+   * interface. */
+  reconnect?(): void;
   /** Resolves once the transport is open, or has stopped trying (gave up,
    * closed, replaced). A request's timeout starts when the caller invokes, so
    * a request queued behind a slow connect can time out before it was ever
@@ -547,6 +553,10 @@ export function createWebSocketTransport(
       // still owes its callers an answer.
       dropSocket(CLOSED_MESSAGE);
       failQueuedMessages(CLOSED_MESSAGE);
+    },
+    reconnect() {
+      if (closed) return;
+      onForeground();
     },
     ready() {
       if (
