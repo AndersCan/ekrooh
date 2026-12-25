@@ -2220,7 +2220,8 @@ describe('upgrade rejection logging (B-4)', () => {
       windowMs: 1000,
       now: () => t,
     });
-    for (let i = 0; i < 5; i++) log('(409): one-time code already used and no session');
+    for (let i = 0; i < 5; i++)
+      log('(409): one-time code already used and no session');
     t = 1000;
     log('(401): unknown or expired code and no session');
     expect(lines).toEqual([

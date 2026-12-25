@@ -369,6 +369,7 @@ describe('createLoopbackGate', () => {
       expect(gate.login(nonce, { host: HOST })).toEqual({
         ok: false,
         status: 401,
+        reason: 'unknown or expired code and no session',
       });
       expect(gate.bootstrap()).toBe('');
       // A live session still re-logs in after expiry (the reload path).
@@ -435,7 +436,11 @@ describe('createLoopbackGate', () => {
       // What the server does for POST /login: admit as public, then login.
       const login = { host: HOST, origin: ORIGIN };
       expect(gate.admitRequest(login, 'public')).toEqual({ ok: true });
-      expect(gate.login(nonce, login)).toEqual({ ok: false, status: 401 });
+      expect(gate.login(nonce, login)).toEqual({
+        ok: false,
+        status: 401,
+        reason: 'unknown or expired code and no session',
+      });
     });
 
     it('accepts the nonce within a custom lifetime', () => {
