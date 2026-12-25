@@ -2211,6 +2211,26 @@ describe('upgrade rejection logging (B-4)', () => {
     ]);
   });
 
+  it('labels login refusals and rate limits them in their own window', () => {
+    const lines: string[] = [];
+    let t = 0;
+    const log = createRejectionLogger((l) => lines.push(l), {
+      label: 'login refused',
+      limit: 2,
+      windowMs: 1000,
+      now: () => t,
+    });
+    for (let i = 0; i < 5; i++) log('(409): one-time code already used and no session');
+    t = 1000;
+    log('(401): unknown or expired code and no session');
+    expect(lines).toEqual([
+      '[loopback] login refused: (409): one-time code already used and no session',
+      '[loopback] login refused: (409): one-time code already used and no session',
+      '[loopback] login refused: 3 more rejections suppressed',
+      '[loopback] login refused: (401): unknown or expired code and no session',
+    ]);
+  });
+
   it('truncates an echoed Origin and stops a website flooding the log ring', async () => {
     const s = createLoopbackServer({ auth: true, token: TOKEN });
     const { port: p } = await s.credentials();
