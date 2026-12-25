@@ -637,7 +637,7 @@ export function createLoopbackServer(
         (body) => {
           const verdict = gate.login(body, req.headers);
           if (!verdict.ok) {
-            logLoginRefusal(`(${verdict.status}): ${verdict.reason}`);
+            logLoginRefusal(`${verdict.status}, ${verdict.reason}`);
             writeError(res, verdict.status, 'Unauthorized');
             return;
           }
