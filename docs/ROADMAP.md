@@ -46,6 +46,6 @@ Ekrooh starts an app and pauses it, so its author does not have to. When someone
 
 - Quiet catch-up, timed wake-ups or an always-on phone. Background work happens only once a transfer has started.
 - Desktop or a home computer as a target. Phones come first.
-- A push relay or hosted helper. It breaks "no server to run".
+- A push relay or hosted helper. It breaks "no server to run". What push would take: [`research/push-notifications.md`](../research/push-notifications.md).
 - Rooms and messages as features. Those belong to the app.
 - A Bluetooth plugin, React Native, Flutter or over-the-air updates. No app needs them.
