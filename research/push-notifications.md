@@ -49,13 +49,13 @@ Leave this out of the first version.
 
 ## Platform limits
 
-| Limit                 | iOS                                                                             | Android                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Permission            | Asked at runtime [5]                                                            | `POST_NOTIFICATIONS`, asked at runtime from Android 13 [6]                                                                  |
-| Waking without a tap  | Do not rely on it: not guaranteed, at most two or three an hour, 30 seconds [7] | A high-priority message may start a foreground service, but not if FCM lowers its priority [8]                              |
-| App was force-quit    | A background push does not launch it [9]                                        | Not checked                                                                                                                 |
-| Payload               | 4 KB [10]                                                                       | Not checked                                                                                                                 |
-| Without Google or Apple | None                                                                          | [UnifiedPush](https://unifiedpush.org/developers/spec/android/), where the user installs a distributor app                    |
+| Limit                   | iOS                                                                             | Android                                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Permission              | Asked at runtime [5]                                                            | `POST_NOTIFICATIONS`, asked at runtime from Android 13 [6]                                                 |
+| Waking without a tap    | Do not rely on it: not guaranteed, at most two or three an hour, 30 seconds [7] | A high-priority message may start a foreground service, but not if FCM lowers its priority [8]             |
+| App was force-quit      | A background push does not launch it [9]                                        | Not checked                                                                                                |
+| Payload                 | 4 KB [10]                                                                       | Not checked                                                                                                |
+| Without Google or Apple | None                                                                            | [UnifiedPush](https://unifiedpush.org/developers/spec/android/), where the user installs a distributor app |
 
 So the first version is a visible notification that a person taps, on both systems.
 
