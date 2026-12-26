@@ -16,6 +16,7 @@ import { constants } from 'node:os';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { harnessExitCode } from './harness/exit-code.ts';
 
 const require = createRequire(import.meta.url);
 const bareExecutable = require('bare-runtime')();
@@ -74,12 +75,12 @@ child.on('exit', (code, signal) => {
   console.log(
     `[harness:e2e] bare exited (code=${code}, signal=${signal ?? 'none'})`,
   );
-  /**
-   * A child killed by a signal has code === null: exit non-zero so a crashed
-   * harness fails the run. Shell convention: 128 + signal number.
-   */
-  const signalNumber = signal ? (constants.signals[signal] ?? 0) : 0;
-  process.exit(code ?? (signal ? 128 + signalNumber : 1));
+  process.exit(
+    harnessExitCode(
+      { code: code ?? undefined, signal: signal ?? undefined },
+      constants.signals,
+    ),
+  );
 });
 
 const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM'];
