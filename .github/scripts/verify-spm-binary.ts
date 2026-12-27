@@ -18,6 +18,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  readlinkSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -29,7 +30,10 @@ interface PrebuildsLock {
   spm: Record<string, { url: string; sha256: string }>;
 }
 
-/** relative path → sha256 (or 'dir' / 'symlink') for every entry under dir. */
+/**
+ * relative path → sha256, 'dir', or 'symlink -> <target>' for every entry
+ * under dir. Symlink targets are compared, so a re-pointed link is a diff.
+ */
 function tree(dir: string): Map<string, string> {
   const out = new Map<string, string>();
   function walk(rel: string): void {
@@ -37,8 +41,9 @@ function tree(dir: string): Map<string, string> {
       const child = path.posix.join(rel, name);
       const abs = path.join(dir, child);
       const stat = lstatSync(abs);
-      if (stat.isSymbolicLink()) out.set(child, 'symlink');
-      else if (stat.isDirectory()) {
+      if (stat.isSymbolicLink()) {
+        out.set(child, `symlink -> ${readlinkSync(abs)}`);
+      } else if (stat.isDirectory()) {
         out.set(child, 'dir');
         walk(child);
       } else {
