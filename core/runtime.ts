@@ -17,7 +17,7 @@ import { createLogRingBuffer } from './logs/store';
 import { registerLogRoutes } from './logs/routes';
 import type { LogLevel, LogStore } from './logs/types';
 import {
-  createLoopbackServer,
+  createReopenableLoopbackServer,
   type LoopbackServer,
 } from './server/static-file-server';
 import { attachWebSocketProtocol } from './server/websocket-server';
@@ -369,7 +369,7 @@ export function createWorkletRuntime(
     );
   }
 
-  const server = createLoopbackServer({
+  const server = createReopenableLoopbackServer({
     host: options.host,
     port,
     auth,
@@ -434,7 +434,17 @@ export function createWorkletRuntime(
   // `resume` restarts the clock; `wakeup` is a brief pass while still
   // suspended.
   const onSuspend = () => server.pauseBootstrapClock?.();
-  const onResume = () => server.resumeBootstrapClock?.();
+  // iOS can take the listening socket while the app is suspended; listen
+  // again on the same port so the page keeps its origin.
+  function onResume() {
+    server.resumeBootstrapClock?.();
+    function report(error: unknown) {
+      if (!error) return;
+      const reason = error instanceof Error ? error.message : 'unknown error';
+      console.error(`[runtime] could not listen again: ${reason}`);
+    }
+    void server.reopen().then(([error]) => report(error), report);
+  }
   const bareEvents =
     typeof Bare !== 'undefined' && typeof Bare?.on === 'function' ? Bare : null;
   bareEvents?.on?.('suspend', onSuspend);
