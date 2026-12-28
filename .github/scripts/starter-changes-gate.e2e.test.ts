@@ -320,7 +320,10 @@ test('the ios job does not depend on the changes gate', () => {
   const job = workflow.slice(workflow.indexOf('\n  ios:\n'));
   assert.doesNotMatch(job, /^    needs:/m);
   assert.doesNotMatch(job, /needs\.changes/);
-  assert.match(job, /contains\(github\.event\.pull_request\.labels\.\*\.name, 'ios'\)/);
+  assert.match(
+    job,
+    /contains\(github\.event\.pull_request\.labels\.\*\.name, 'ios'\)/,
+  );
 });
 
 /** One version pin: the file it lives in and the pattern that captures the version. */
@@ -350,9 +353,18 @@ function starterPin(options: PinOptions): string {
  */
 function starterPins(): Record<string, string> {
   return {
-    'package.json': starterPin({ file: 'package.json', pattern: /"@ekrooh\/bare": "([^"]+)"/ }),
-    'android/app/build.gradle': starterPin({ file: 'android/app/build.gradle', pattern: /bare-host:([\d.]+)"/ }),
-    'ios/project.yml': starterPin({ file: 'ios/project.yml', pattern: /exactVersion: ([\d.]+)/ }),
+    'package.json': starterPin({
+      file: 'package.json',
+      pattern: /"@ekrooh\/bare": "([^"]+)"/,
+    }),
+    'android/app/build.gradle': starterPin({
+      file: 'android/app/build.gradle',
+      pattern: /bare-host:([\d.]+)"/,
+    }),
+    'ios/project.yml': starterPin({
+      file: 'ios/project.yml',
+      pattern: /exactVersion: ([\d.]+)/,
+    }),
     'ios/Vote.xcodeproj/project.pbxproj': starterPin({
       file: 'ios/Vote.xcodeproj/project.pbxproj',
       pattern: /version = ([\d.]+);/,
@@ -370,6 +382,11 @@ test('Dependabot ignores bare-host', () => {
     path.join(import.meta.dirname, '../dependabot.yml'),
     'utf8',
   );
-  const gradle = dependabot.slice(dependabot.indexOf("package-ecosystem: 'gradle'"));
-  assert.match(gradle, /dependency-name: 'io\.github\.anderscan\.ekrooh:bare-host'/);
+  const gradle = dependabot.slice(
+    dependabot.indexOf("package-ecosystem: 'gradle'"),
+  );
+  assert.match(
+    gradle,
+    /dependency-name: 'io\.github\.anderscan\.ekrooh:bare-host'/,
+  );
 });
