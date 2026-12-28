@@ -292,7 +292,8 @@ jobs:
           ! lsof -tiTCP:5173 -sTCP:LISTEN
           xcodebuild test-without-building -project VoteReload.xcodeproj -scheme VoteReload \
             -destination "id=$SIM_UDID" \
-            -only-testing:VoteReloadUITests/ReloadUITests/testBundledPageCountsAVote
+            -only-testing:VoteReloadUITests/ReloadUITests/testBundledPageCountsAVote \
+            -only-testing:VoteReloadUITests/ReloadUITests/testHandoffTimeoutRendersMessage
 
       - name: Show the app's crash report
         if: failure()

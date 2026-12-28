@@ -44,4 +44,17 @@ final class ReloadUITests: XCTestCase {
     XCTAssertTrue(
       app.buttons["Tea (\(before + 1))"].waitForExistence(timeout: 15), app.debugDescription)
   }
+
+  /// A debug build forced onto the handoff timeout (0.5 s, far shorter than the
+  /// worklet's boot) must render the timeout message instead of a blank page.
+  func testHandoffTimeoutRendersMessage() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments += ["-ekroohHandoffTimeoutSeconds", "0.5"]
+    app.launch()
+    let message = app.staticTexts.matching(
+      NSPredicate(format: "label CONTAINS %@", "Worklet handoff timed out")
+    ).firstMatch
+    XCTAssertTrue(message.waitForExistence(timeout: 30), app.debugDescription)
+  }
 }
