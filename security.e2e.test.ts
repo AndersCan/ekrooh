@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseWorkflow, type Workflow } from './test/parse-workflow';
 import { processEnv } from './scripts/env';
 
@@ -12,7 +13,7 @@ import { processEnv } from './scripts/env';
  * git, node). They live apart from security.test.ts, which only reads files.
  */
 
-const ROOT = path.dirname(new URL(import.meta.url).pathname);
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
 type WorkflowFile = { file: string; text: string; wf: Workflow };
 
@@ -137,7 +138,7 @@ esac
     }
   });
 
-  it('a rename from code to Markdown is not docs-only', () => {
+  it('a rename from code to Markdown is not docs-only; accented docs paths are', () => {
     /**
      * `git diff` detects renames by default and lists only the new path;
      * changed-code.ts passes --no-renames so the old path counts too.
@@ -200,6 +201,25 @@ esac
         run({
           GITHUB_EVENT_NAME: 'merge_group',
           MERGE_GROUP_BASE_SHA: docsBase,
+        }),
+      ).toMatch(/^code=false$/m);
+      // Git quotes non-ASCII paths unless -z; a quoted name never matches docs/.
+      const accentBase = git('rev-parse', 'HEAD');
+      fs.mkdirSync(path.join(dir, 'docs'));
+      fs.writeFileSync(path.join(dir, 'docs', 'café.txt'), 'notes\n');
+      git('add', '.');
+      git('commit', '-qm', 'accented docs');
+      expect(
+        run({ GITHUB_EVENT_NAME: 'push', BEFORE_SHA: accentBase }),
+      ).toMatch(/^code=false$/m);
+      // HEAD^1 is accentBase here, so the pull request diff is the same file.
+      expect(run({ GITHUB_EVENT_NAME: 'pull_request' })).toMatch(
+        /^code=false$/m,
+      );
+      expect(
+        run({
+          GITHUB_EVENT_NAME: 'merge_group',
+          MERGE_GROUP_BASE_SHA: accentBase,
         }),
       ).toMatch(/^code=false$/m);
       // No base sha: fail-safe, run everything.

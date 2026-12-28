@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ErrorCode } from './core/messages/constants';
 
 // The hosts mirror the canonical `ErrorCode` table by hand. Their own parity
 // tests can only compare a file with itself, so this one reads the Kotlin and
 // Swift sources and compares them with the TypeScript values (H-10).
 
-const ROOT = path.dirname(new URL(import.meta.url).pathname);
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 /** `const val NAME = "VALUE"` inside `object ErrorCodes { … }`. */

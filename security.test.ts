@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
 // Greppable security invariants from docs/security.md ("Mechanical checks").
 // Each check reads files only; behavior is pinned by the tests next to the code.
 
-const ROOT = path.dirname(new URL(import.meta.url).pathname);
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
 /** Shipped TypeScript under `dirs`: no tests, no generated bundles. */
 function sourceFiles(dirs: string[], exclude: string[] = []): string[] {
@@ -844,12 +845,15 @@ describe('CI and release invariants (docs/security.md §6)', () => {
         steps.indexOf(audit) > steps.indexOf(prunes[0]),
       /** The audit gate fails closed, so it must not be continue-on-error. */
       auditBlocking: audit?.['continue-on-error'] === undefined,
+      /** A skipped audit step would pass the required job unchecked. */
+      auditIf: audit?.if,
       /** Nothing may mask its exit code (`|| true`, `; :`, `|| exit 0`, ...). */
       auditRun: lines(audit?.run),
     }).toEqual({
       audit: true,
       afterPrune: true,
       auditBlocking: true,
+      auditIf: undefined,
       auditRun: ['npm audit --audit-level=high'],
     });
     const scanArgs = osv?.with?.['scan-args'];
@@ -908,8 +912,10 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     );
     if (!entry) throw new Error('test.yml not found');
     const steps = entry.wf.jobs?.['android-emulator']?.steps ?? [];
-    const resolve = steps.findIndex((s) =>
-      /\.\/gradlew\b.*\bbuildEnvironment\b/.test(s.run ?? ''),
+    const resolve = steps.findIndex(
+      (s) =>
+        s.run?.trim() ===
+        './gradlew buildEnvironment :examples:android-app:buildEnvironment',
     );
     const device = steps.findIndex((s) => {
       const script = s.with?.script;
@@ -1039,6 +1045,33 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect(mod.isDocsOnly(['.github/workflows/test.yml'])).toBe(false);
     expect(mod.isDocsOnly(['apps/docs/astro.config.mjs'])).toBe(false);
     expect(mod.isDocsOnly(['examples/LICENSE'])).toBe(false);
+  });
+
+  it('no script reads import.meta.url through URL.pathname', () => {
+    // pathname keeps %20 and %C3%A9 escapes, so a checkout in such a folder breaks.
+    const files: string[] = [];
+    function walk(dir: string): void {
+      for (const entry of fs.readdirSync(path.join(ROOT, dir), {
+        withFileTypes: true,
+      })) {
+        if (['node_modules', 'dist', '.git'].includes(entry.name)) continue;
+        const rel = path.posix.join(dir, entry.name);
+        if (entry.isDirectory()) walk(rel);
+        else if (/\.(ts|mjs|js)$/.test(entry.name)) files.push(rel);
+      }
+    }
+    walk('.');
+    /**
+     * A script may build the URL on one line and read `.pathname` on a later
+     * one, so any `.pathname` read in a file that does both is flagged. This
+     * file quotes the pattern itself, so it is skipped.
+     */
+    const reads = files.filter((f) => {
+      if (f === 'security.test.ts') return false;
+      const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
+      return /new URL\(/.test(text) && /import\.meta\.url/.test(text);
+    });
+    expect(offendingLines(reads, /\.pathname\b/)).toEqual([]);
   });
 
   it('CODEOWNERS gates the trust boundaries', () => {

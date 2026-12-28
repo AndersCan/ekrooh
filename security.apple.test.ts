@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   ErrorCode,
   MAX_FRAME_BYTES,
@@ -17,7 +18,7 @@ import { PERMISSION_IDS } from './plugins/permissions/ids';
 // `HostIpcRouterTest`, `DefaultHostPluginsTest`), the Zig tests
 // (`zig build test`) and `scripts/smoke-desktop.ts`.
 
-const ROOT = path.dirname(new URL(import.meta.url).pathname);
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 /** Source text without `//` line comments (doc text may name what the code
@@ -341,7 +342,7 @@ describe('desktop host invariants (docs/security.md §1, §5)', () => {
 // declaration is everything up to its body's `{` (or the end of the
 // statement), whitespace-collapsed. Doc comments are not API.
 
-const IOS = path.join(path.dirname(new URL(import.meta.url).pathname), 'ios');
+const IOS = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ios');
 const SOURCE_DIRS = ['Sources/BareHost', 'Sources/BareKit'];
 
 /** Drops comments and neutralizes brackets inside string literals (so they
