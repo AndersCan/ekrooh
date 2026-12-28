@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vite-plus/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Greppable Android-host invariants from docs/security.md section 5. Each
 // check reads files only; behavior is pinned by the JUnit tests in
 // android/src/test and the emulator journey test
 // (examples/android-app/src/androidTest/.../ReferenceJourneyTest.kt).
 
-const ROOT = path.dirname(new URL(import.meta.url).pathname);
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const APP = 'examples/android-app/src/main';
 const KOTLIN = 'java/to/holepunch/bare/android';
 const HOST = `android/src/main/${KOTLIN}`;

@@ -28,27 +28,30 @@ export function isDocsOnly(files: string[]): boolean {
 
 function changedFiles(): string[] {
   const event = process.env.GITHUB_EVENT_NAME;
-  // --no-renames: a rename is a deletion plus an addition, so moving
-  // `foo.swift` to `foo.md` lists `foo.swift` too and is not docs-only.
+  /**
+   * -z: NUL-separated and unquoted, so an accented path is read as written.
+   * --no-renames: a rename is a deletion plus an addition, so moving
+   * `foo.swift` to `foo.md` lists `foo.swift` too and is not docs-only.
+   */
   function git(...args: string[]): string[] {
     return execFileSync('git', args, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     })
-      .split('\n')
+      .split('\0')
       .filter(Boolean);
   }
   if (event === 'pull_request') {
     // actions/checkout checks out the PR merge commit: its first parent is the
     // base branch, so this is exactly what the PR changes.
-    return git('diff', '--name-only', '--no-renames', 'HEAD^1', 'HEAD');
+    return git('diff', '--name-only', '--no-renames', '-z', 'HEAD^1', 'HEAD');
   }
   // A merge queue checks out the group's merge commit; the group changes
   // everything between the base branch head and it (all PRs ahead in the
   // queue too, so the diff is never narrower than one PR's).
   const base = process.env.MERGE_GROUP_BASE_SHA ?? '';
   if (event === 'merge_group' && /^[0-9a-f]{40}$/.test(base)) {
-    return git('diff', '--name-only', '--no-renames', base, 'HEAD');
+    return git('diff', '--name-only', '--no-renames', '-z', base, 'HEAD');
   }
   const before = process.env.BEFORE_SHA ?? '';
   if (
@@ -56,7 +59,7 @@ function changedFiles(): string[] {
     /^[0-9a-f]{40}$/.test(before) &&
     !/^0+$/.test(before)
   ) {
-    return git('diff', '--name-only', '--no-renames', before, 'HEAD');
+    return git('diff', '--name-only', '--no-renames', '-z', before, 'HEAD');
   }
   return [];
 }

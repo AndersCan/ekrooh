@@ -13,6 +13,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { HashOptions } from 'node:crypto';
 import {
   createWorkletRuntime,
@@ -894,10 +895,7 @@ describe('runtime teardown', () => {
     // H-13: `void runtime.start()` turned a bind or handoff failure into an
     // unhandled rejection with no cleanup.
     const entry = fs.readFileSync(
-      path.join(
-        path.dirname(new URL(import.meta.url).pathname),
-        'main.core.ts',
-      ),
+      path.join(path.dirname(fileURLToPath(import.meta.url)), 'main.core.ts'),
       'utf8',
     );
     expect(entry).not.toMatch(/void\s+runtime\.start\(\)/);
