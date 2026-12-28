@@ -292,6 +292,7 @@ jobs:
           ! lsof -tiTCP:5173 -sTCP:LISTEN
           xcodebuild test-without-building -project VoteReload.xcodeproj -scheme VoteReload \
             -destination "id=$SIM_UDID" \
+            -test-iterations 3 \
             -only-testing:VoteReloadUITests/ReloadUITests/testBundledPageCountsAVote \
             -only-testing:VoteReloadUITests/ReloadUITests/testHandoffTimeoutRendersMessage
 
