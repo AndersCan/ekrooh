@@ -83,6 +83,10 @@ jobs:
       - name: Docs gates (the docs build itself runs on main in docs.yml)
         run: npm run docs:check
 
+      - name: Docs type-check (the docs app against the built package)
+        working-directory: apps/docs
+        run: npx tsc --noEmit
+
       - name: Format, lint and type-check
         run: npm run check
 
