@@ -151,10 +151,16 @@ function extractDeclExports(file: string): Set<string> {
   )) {
     names.add(m[1]);
   }
+  // `export default` makes `default` a name a default import can bind to.
+  if (/^export\s+default\b/m.test(source)) names.add('default');
+  // An export list names what the module exports: for `a as b` that is `b`.
   for (const m of source.matchAll(/export\s+(?:type\s*)?\{([^}]+)\}/g)) {
     for (const raw of m[1].split(',')) {
-      let name = raw.trim().replace(/^type\s+/, '');
-      name = name.split(' as ')[0].trim();
+      const parts = raw
+        .trim()
+        .replace(/^type\s+/, '')
+        .split(/\s+as\s+/);
+      const name = (parts[parts.length - 1] ?? '').trim();
       if (name) names.add(name);
     }
   }
@@ -181,7 +187,8 @@ for (const page of pages) {
         .split(' as ')[0]
         .trim(),
     );
-    const names = cleaned.filter(Boolean);
+    // A default binding (`import X from`) imports the module's `default`.
+    const names = [...(m[1] ? ['default'] : []), ...cleaned.filter(Boolean)];
     importCount++;
 
     const subpath =
@@ -397,8 +404,8 @@ const DENYLIST: [RegExp, string][] = [
 ];
 // `?token=` is only allowed where a page explains that it does not exist.
 // A bare "not" does not count: "(not for production)" is usage, not denial.
-const NEGATION =
-  /\b(no|never|removed|does not exist|do not exist|doesn't exist|not exist|not supported|not accepted|no longer)\b/i;
+const TOKEN_NEGATION =
+  /\bno `?\?token=|\?token=.*\b(must never|removed|does not exist|doesn't exist|not supported|not accepted)\b/i;
 
 function readmes(dir: string): string[] {
   const out = [];
@@ -415,15 +422,16 @@ function readmes(dir: string): string[] {
 
 const denyTargets = [...pages, ...readmes(ROOT)];
 for (const file of denyTargets) {
-  read(file)
-    .split('\n')
-    .forEach((text, i) => {
-      for (const [pattern, why] of DENYLIST) {
-        if (!pattern.test(text)) continue;
-        if (pattern.source.includes('token=') && NEGATION.test(text)) continue;
-        fail(`${relative(ROOT, file)}:${i + 1} — ${why}`);
+  const lines = read(file).split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    for (const [pattern, why] of DENYLIST) {
+      if (!pattern.test(lines[i])) continue;
+      if (pattern.source.includes('token=') && TOKEN_NEGATION.test(lines[i])) {
+        continue;
       }
-    });
+      fail(`${relative(ROOT, file)}:${i + 1} — ${why}`);
+    }
+  }
 }
 
 console.log('');
