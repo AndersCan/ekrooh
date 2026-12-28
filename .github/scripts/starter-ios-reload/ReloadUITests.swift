@@ -28,4 +28,20 @@ final class ReloadUITests: XCTestCase {
     try original.write(toFile: path, atomically: true, encoding: .utf8)
     XCTAssertTrue(app.buttons["Tea (1)"].waitForExistence(timeout: 20), app.debugDescription)
   }
+
+  /// With the dev server stopped, the app loads the bundled page through the
+  /// shared BareHost. Tapping Tea adds one vote. Storage may already hold votes
+  /// from the reload test, so the count is read first.
+  func testBundledPageCountsAVote() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launch()
+    let tea = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tea (")).firstMatch
+    XCTAssertTrue(tea.waitForExistence(timeout: 90), app.debugDescription)
+    let before = Int(tea.label.dropFirst("Tea (".count).dropLast()) ?? -1
+    XCTAssertGreaterThanOrEqual(before, 0, "unexpected label: \(tea.label)")
+    tea.tap()
+    XCTAssertTrue(
+      app.buttons["Tea (\(before + 1))"].waitForExistence(timeout: 15), app.debugDescription)
+  }
 }
