@@ -5,6 +5,9 @@ import type {
   HTTPServerResponse,
   HTTPStatusCode,
 } from 'bare-http1';
+import type BareBuffer from 'bare-buffer';
+import type { Either } from '../messages/types';
+import type { Socket as TCPSocket } from 'bare-tcp';
 import path from 'bare-path';
 import { TextDecoder, TextEncoder } from 'bare-encoding';
 import { createLoopbackGate } from './loopback-gate';
@@ -137,6 +140,9 @@ function realRoot(dirPath: string): string | null {
 }
 
 /** The longest Origin/Host value echoed into a log line. */
+const REOPEN_PROBE_MS = 1000;
+const REOPEN_ATTEMPTS = 20;
+const REOPEN_RETRY_MS = 100;
 const MAX_LOGGED_REASON_CHARS = 200;
 /** Upgrade rejections logged per window; the rest are counted and reported
  * once when the window ends. Any website can trigger a rejected upgrade, so
@@ -346,6 +352,12 @@ export interface LoopbackServerOptions {
   bootstrapTtlMs?: number;
 }
 
+/** The socket and first bytes of an upgrade request, handed over by the server. */
+interface UpgradeSocket {
+  socket: TCPSocket;
+  head: BareBuffer;
+}
+
 export interface LoopbackServer {
   /** Resolves to the server origin (`http://127.0.0.1:<port>`), binding on
    * first use. */
@@ -510,6 +522,14 @@ function isWithin(root: string, candidate: string): boolean {
 export function createLoopbackServer(
   options: LoopbackServerOptions = {},
 ): LoopbackServer {
+  return createReopenableLoopbackServer(options);
+}
+
+/** `createLoopbackServer` plus `reopen()`, which the runtime calls on resume.
+ * Not part of the package's public API. */
+export function createReopenableLoopbackServer(
+  options: LoopbackServerOptions = {},
+): LoopbackServer & { reopen(): Promise<Either<Error, boolean>> } {
   const host = options.host ?? '127.0.0.1';
   const port = options.port ?? 0;
   const auth = options.auth ?? true;
@@ -1047,13 +1067,25 @@ export function createLoopbackServer(
     );
   }
 
-  const server = http.createServer((req, res) => {
-    try {
-      handleRequest(req, res);
-    } catch (err) {
-      writeInternalError(res, `${req.method} request`, err);
-    }
-  });
+  type HttpServer = ReturnType<typeof http.createServer>;
+  function createHttpServer(): HttpServer {
+    const created = http.createServer((request, response) => {
+      try {
+        handleRequest(request, response);
+      } catch (error: unknown) {
+        writeInternalError(response, `${request.method} request`, error);
+      }
+    });
+    created.on('upgrade', (request, socket, head) =>
+      onUpgrade(request, { socket, head }),
+    );
+    return created;
+  }
+  // Replaced by `reopen()` when iOS takes the listening socket.
+  let server: HttpServer = createHttpServer();
+  let closed = false;
+  let dropped: HttpServer | null = null;
+  let lastReopen: Promise<unknown> = Promise.resolve();
 
   function origin(): Promise<string> {
     if (!originPromise) {
@@ -1070,6 +1102,87 @@ export function createLoopbackServer(
     return originPromise;
   }
 
+  /** Asks the listening server itself: "alive" (any answer), "refused" (no
+   * listener) or "silent" (no answer within the limit). */
+  function probe(boundPort: number): Promise<'alive' | 'refused' | 'silent'> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish('silent'), REOPEN_PROBE_MS);
+      const request = http.request(
+        {
+          host: bindHost,
+          port: boundPort,
+          path: '/',
+          method: 'HEAD',
+          agent: false,
+        },
+        (response) => {
+          response.on('error', () => {});
+          finish('alive');
+        },
+      );
+      function finish(result: 'alive' | 'refused' | 'silent') {
+        clearTimeout(timer);
+        resolve(result);
+        request.destroy();
+      }
+      request.on('error', () => finish('refused'));
+      request.end();
+    });
+  }
+
+  async function isListening(boundPort: number): Promise<boolean> {
+    const answer = await probe(boundPort);
+    // A busy thread is silent too; only a second silence counts as lost.
+    const settled = answer === 'silent' ? await probe(boundPort) : answer;
+    return settled === 'alive';
+  }
+
+  /** Closes the lost listening server with all its connections. */
+  function dropServer(lost: HttpServer): Promise<void> {
+    // Already dropped by an earlier try that could not listen again.
+    if (dropped === lost) return Promise.resolve();
+    dropped = lost;
+    return new Promise((resolve) => {
+      lost.close(() => resolve());
+      lost.closeAllConnections();
+    });
+  }
+
+  function listenAgain(boundPort: number): Promise<Either<Error, true>> {
+    return new Promise((resolve) => {
+      const next = createHttpServer();
+      next.on('error', (error: Error) => resolve([error, null]));
+      next.listen(boundPort, bindHost, () => {
+        server = next;
+        if (closed) next.close();
+        resolve([null, true]);
+      });
+    });
+  }
+
+  async function reopenOnce(): Promise<Either<Error, boolean>> {
+    if (!originPromise || closed) return [null, false];
+    const bound = await originPromise;
+    const boundPort = Number(bound.slice(bound.lastIndexOf(':') + 1));
+    if ((await isListening(boundPort)) || closed) return [null, false];
+    await dropServer(server);
+    for (let attempt = 1; ; attempt++) {
+      const [error] = await listenAgain(boundPort);
+      if (error === null) return [null, true];
+      if (attempt === REOPEN_ATTEMPTS || closed) return [error, null];
+      await new Promise((resolve) => setTimeout(resolve, REOPEN_RETRY_MS));
+    }
+  }
+
+  /** Listens again on the same port when iOS took the listening socket, so
+   * the page keeps its origin and cookie. Calls queue. Resolves true when it
+   * had to listen again; an error when the port stayed taken. */
+  function reopen(): Promise<Either<Error, boolean>> {
+    const next = lastReopen.then(reopenOnce);
+    lastReopen = next.catch(() => {});
+    return next;
+  }
+
   // WS upgrade: the gate decides before the handshake, so an unadmitted
   // client never receives a 101. Every rejection is logged with a stable
   // `[loopback] upgrade rejected:` prefix, and answered with its HTTP status
@@ -1077,7 +1190,8 @@ export function createLoopbackServer(
   // the client from "server unreachable". These lines are captured by the
   // `core.logs` ring buffer, so they are rate limited and the echoed header
   // values truncated (`createRejectionLogger`): any website can trigger one.
-  server.on('upgrade', (req, socket, head) => {
+  function onUpgrade(request: HTTPIncomingMessage, upgrade: UpgradeSocket) {
+    const { socket, head } = upgrade;
     const reject = (reason: string, status?: 401 | 403 | 429) => {
       logUpgradeRejection(reason);
       if (status === undefined) {
@@ -1094,13 +1208,13 @@ export function createLoopbackServer(
           'Referrer-Policy: no-referrer\r\n\r\n',
       );
     };
-    const verdict = gate.admitUpgrade(req.headers);
+    const verdict = gate.admitUpgrade(request.headers);
     if (!verdict.ok) {
       reject(verdict.reason, verdict.status);
       return;
     }
-    slot.accept(req, socket, head, reject);
-  });
+    slot.accept(request, socket, head, reject);
+  }
 
   async function url(path: string): Promise<string> {
     return `${await origin()}${path}`;
@@ -1112,6 +1226,7 @@ export function createLoopbackServer(
     token: () => gate.token(),
     pauseBootstrapClock: () => gate.pauseBootstrapClock(),
     resumeBootstrapClock: () => gate.resumeBootstrapClock(),
+    reopen,
     async credentials() {
       const originUrl = await origin();
       return {
@@ -1166,6 +1281,7 @@ export function createLoopbackServer(
     },
     push: (frame) => slot.push(frame),
     close(cb) {
+      closed = true;
       slot.close();
       server.close(cb);
     },

@@ -21,7 +21,7 @@ import {
 import { EventEmitter } from 'node:events';
 import { definePlugin, MessageProtocol, MessageType, ok } from './messages';
 import type { EventSpec } from './messages';
-import { createLoopbackServer } from './server/static-file-server';
+import { createReopenableLoopbackServer } from './server/static-file-server';
 
 // Record the options each runtime hands its loopback server (the real server
 // still runs), so defaults such as the dev port are asserted without binding
@@ -31,7 +31,9 @@ vi.mock('./server/static-file-server', async (importOriginal) => {
     await importOriginal<typeof import('./server/static-file-server')>();
   return {
     ...actual,
-    createLoopbackServer: vi.fn(actual.createLoopbackServer),
+    createReopenableLoopbackServer: vi.fn(
+      actual.createReopenableLoopbackServer,
+    ),
   };
 });
 
@@ -420,7 +422,7 @@ describe('createWorkletRuntime', () => {
   it('refuses auth: false in device mode', () => {
     // A-2: device mode is the secure default; `auth: false` without
     // `deviceMode: false` must not open an unauthenticated server.
-    const before = vi.mocked(createLoopbackServer).mock.calls.length;
+    const before = vi.mocked(createReopenableLoopbackServer).mock.calls.length;
     expect(() =>
       createWorkletRuntime({ webAssets: webDir, auth: false, port: 0 }),
     ).toThrow(/auth: false requires deviceMode: false/);
@@ -428,13 +430,17 @@ describe('createWorkletRuntime', () => {
       createWorkletRuntime({ deviceMode: true, auth: false }),
     ).toThrow(/deviceMode: false/);
     // Nothing was built for the refused configuration.
-    expect(vi.mocked(createLoopbackServer).mock.calls.length).toBe(before);
+    expect(vi.mocked(createReopenableLoopbackServer).mock.calls.length).toBe(
+      before,
+    );
   });
 
   it('dev mode defaults to auth off on port 8080 (asserted without binding)', () => {
-    vi.mocked(createLoopbackServer).mockClear();
+    vi.mocked(createReopenableLoopbackServer).mockClear();
     const runtime = createWorkletRuntime({ deviceMode: false });
-    expect(vi.mocked(createLoopbackServer).mock.calls[0][0]).toMatchObject({
+    expect(
+      vi.mocked(createReopenableLoopbackServer).mock.calls[0][0],
+    ).toMatchObject({
       port: 8080,
       auth: false,
     });
@@ -858,6 +864,11 @@ describe('runtime teardown', () => {
     const runtime = createWorkletRuntime({ webAssets: webDir });
     const pause = vi.spyOn(runtime.server, 'pauseBootstrapClock');
     const resume = vi.spyOn(runtime.server, 'resumeBootstrapClock');
+    // `reopen` is not on the runtime's public `server` type, only on the object.
+    const reopen = vi.spyOn(
+      runtime.server as typeof runtime.server & { reopen(): unknown },
+      'reopen',
+    );
     expect(bare.listenerCount('suspend')).toBe(1);
     expect(bare.listenerCount('resume')).toBe(1);
 
@@ -866,8 +877,10 @@ describe('runtime teardown', () => {
     bare.emit('wakeup', 1000);
     bare.emit('idle');
     expect(resume).not.toHaveBeenCalled();
+    expect(reopen).not.toHaveBeenCalled();
     bare.emit('resume');
     expect(resume).toHaveBeenCalledTimes(1);
+    expect(reopen).toHaveBeenCalledTimes(1);
 
     await closeRuntime(runtime);
     expect(bare.listenerCount('suspend')).toBe(0);
