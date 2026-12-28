@@ -26,6 +26,9 @@ updates:
     # One PR for all Gradle bumps (AGP's application and library plugins move
     # together, and every bump needs gradle/verification-metadata.xml
     # regenerated once, not per PR).
+    # bare-host is pinned by the starter bump (RELEASING.md section 5), not by Dependabot.
+    ignore:
+      - dependency-name: 'io.github.anderscan.ekrooh:bare-host'
     groups:
       gradle-dependencies:
         patterns:

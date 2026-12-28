@@ -202,8 +202,7 @@ jobs:
 
   ios:
     name: Starter / ios
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.starter != 'false' && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ios'))) }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'ios'))) }}
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
