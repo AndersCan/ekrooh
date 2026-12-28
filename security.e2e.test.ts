@@ -212,6 +212,16 @@ esac
       expect(
         run({ GITHUB_EVENT_NAME: 'push', BEFORE_SHA: accentBase }),
       ).toMatch(/^code=false$/m);
+      // HEAD^1 is accentBase here, so the pull request diff is the same file.
+      expect(run({ GITHUB_EVENT_NAME: 'pull_request' })).toMatch(
+        /^code=false$/m,
+      );
+      expect(
+        run({
+          GITHUB_EVENT_NAME: 'merge_group',
+          MERGE_GROUP_BASE_SHA: accentBase,
+        }),
+      ).toMatch(/^code=false$/m);
       // No base sha: fail-safe, run everything.
       expect(run({ GITHUB_EVENT_NAME: 'merge_group' })).toMatch(/^code=true$/m);
     } finally {

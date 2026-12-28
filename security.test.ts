@@ -1061,9 +1061,17 @@ describe('CI and release invariants (docs/security.md §6)', () => {
       }
     }
     walk('.');
-    expect(
-      offendingLines(files, /new URL\([^)]*import\.meta\.url\)\.pathname/),
-    ).toEqual([]);
+    /**
+     * A script may build the URL on one line and read `.pathname` on a later
+     * one, so any `.pathname` read in a file that does both is flagged. This
+     * file quotes the pattern itself, so it is skipped.
+     */
+    const reads = files.filter((f) => {
+      if (f === 'security.test.ts') return false;
+      const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
+      return /new URL\(/.test(text) && /import\.meta\.url/.test(text);
+    });
+    expect(offendingLines(reads, /\.pathname\b/)).toEqual([]);
   });
 
   it('CODEOWNERS gates the trust boundaries', () => {
