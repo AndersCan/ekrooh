@@ -314,3 +314,80 @@ test('every paths: entry of the push and pull_request triggers is covered by the
   }
   assert.deepEqual([...missing], [], 'paths missing from the gate pathspec');
 });
+
+/** The ios job has no changes gate: its own draft and label rules decide. */
+test('the ios job does not depend on the changes gate', () => {
+  const job = workflow.slice(workflow.indexOf('\n  ios:\n'));
+  assert.doesNotMatch(job, /^    needs:/m);
+  assert.doesNotMatch(job, /needs\.changes/);
+  assert.match(job, /!github\.event\.pull_request\.draft/);
+  assert.match(
+    job,
+    /contains\(github\.event\.pull_request\.labels\.\*\.name, 'ios'\)/,
+  );
+});
+
+/** One version pin: the file it lives in and the pattern that captures the version. */
+interface PinOptions {
+  file: string;
+  pattern: RegExp;
+}
+
+/**
+ * The version a starter file pins, read from examples/vote.
+ * @param {PinOptions} options
+ * @returns {string}
+ */
+function starterPin(options: PinOptions): string {
+  const text = fs.readFileSync(
+    path.join(import.meta.dirname, '../../examples/vote', options.file),
+    'utf8',
+  );
+  const match = text.match(options.pattern);
+  assert.ok(match, `${options.file}: no version pin found`);
+  return match[1];
+}
+
+/**
+ * The four version pins RELEASING.md section 5 says to keep equal.
+ * @returns {Record<string, string>}
+ */
+function starterPins(): Record<string, string> {
+  return {
+    'package.json': starterPin({
+      file: 'package.json',
+      pattern: /"@ekrooh\/bare": "([^"]+)"/,
+    }),
+    'android/app/build.gradle': starterPin({
+      file: 'android/app/build.gradle',
+      pattern: /bare-host:([\d.]+)"/,
+    }),
+    'ios/project.yml': starterPin({
+      file: 'ios/project.yml',
+      pattern: /exactVersion: ([\d.]+)/,
+    }),
+    'ios/Vote.xcodeproj/project.pbxproj': starterPin({
+      file: 'ios/Vote.xcodeproj/project.pbxproj',
+      pattern: /version = ([\d.]+);/,
+    }),
+  };
+}
+
+test('the four starter version pins in RELEASING.md section 5 are equal', () => {
+  const pins = starterPins();
+  assert.equal(new Set(Object.values(pins)).size, 1, JSON.stringify(pins));
+});
+
+test('Dependabot ignores bare-host', () => {
+  const dependabot = fs.readFileSync(
+    path.join(import.meta.dirname, '../dependabot.yml'),
+    'utf8',
+  );
+  const gradle = dependabot.slice(
+    dependabot.indexOf("package-ecosystem: 'gradle'"),
+  );
+  assert.match(
+    gradle,
+    /dependency-name: 'io\.github\.anderscan\.ekrooh:bare-host'/,
+  );
+});
