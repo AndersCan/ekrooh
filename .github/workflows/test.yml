@@ -85,7 +85,9 @@ jobs:
 
       - name: Docs type-check (the docs app against the built package)
         working-directory: apps/docs
-        run: npx tsc --noEmit
+        run: |
+          npx astro sync
+          npx tsc --noEmit
 
       - name: Format, lint and type-check
         run: npm run check
