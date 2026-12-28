@@ -1338,6 +1338,22 @@ describe('createWebSocketTransport reconnect()', () => {
     }
   });
 
+  it('does nothing while the socket is closing: no second socket opens', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('window', { __ekrooh: { bootstrap: 'one-time-nonce' } });
+      const transport = createWebSocketTransport('ws://test');
+      await vi.advanceTimersByTimeAsync(500);
+      lastSocket().open();
+      lastSocket().readyState = 2; // CLOSING, its close event not yet fired
+      transport.reconnect?.();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(FakeWebSocket.instances).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does nothing after close()', async () => {
     vi.useFakeTimers();
     try {

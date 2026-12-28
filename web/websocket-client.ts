@@ -555,7 +555,7 @@ export function createWebSocketTransport(
       failQueuedMessages(CLOSED_MESSAGE);
     },
     reconnect() {
-      if (closed) return;
+      if (closed || machine.isConnected()) return;
       onForeground();
     },
     ready() {
