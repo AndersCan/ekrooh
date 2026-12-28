@@ -1,6 +1,7 @@
 import {
   afterAll,
   afterEach,
+  beforeEach,
   beforeAll,
   describe,
   expect,
@@ -1185,4 +1186,105 @@ describe('host IPC response routing', () => {
 
     runtime.close();
   });
+});
+
+describe('runtime listens again on resume', () => {
+  const realCreateServer = http.createServer.bind(http);
+  let created: http.Server[] = [];
+  const runtimes: Array<ReturnType<typeof createWorkletRuntime>> = [];
+
+  beforeEach(() => {
+    created = [];
+    vi.spyOn(http, 'createServer').mockImplementation((...args) => {
+      const server = realCreateServer(...args);
+      created.push(server);
+      return server;
+    });
+  });
+
+  afterEach(async () => {
+    await Promise.all(
+      runtimes.splice(0).map((runtime) => closeRuntime(runtime)),
+    );
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function startRuntime() {
+    const bare = Object.assign(new EventEmitter(), { argv: [] as string[] });
+    vi.stubGlobal('Bare', bare);
+    const runtime = createWorkletRuntime({ webAssets: webDir, port: 0 });
+    runtimes.push(runtime);
+    const origin = await runtime.server.origin();
+    const answers = () =>
+      fetch(origin).then(
+        () => true,
+        () => false,
+      );
+    return { bare, runtime, origin, answers };
+  }
+
+  /** iOS takes the listening socket of a suspended app. */
+  async function takeListeningSocket() {
+    const lost = created[created.length - 1];
+    lost.closeAllConnections();
+    await new Promise<void>((resolve) => lost.close(() => resolve()));
+  }
+
+  it('gets the server back on the same port after the socket was taken', async () => {
+    const { bare, answers } = await startRuntime();
+    expect(await answers()).toBe(true);
+    await takeListeningSocket();
+    expect(await answers()).toBe(false);
+
+    bare.emit('resume');
+    await vi.waitFor(async () => expect(await answers()).toBe(true));
+  });
+
+  it('leaves a server that kept its socket alone', async () => {
+    const { bare, answers } = await startRuntime();
+    const before = created.length;
+    bare.emit('suspend');
+    bare.emit('resume');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(created.length).toBe(before);
+    expect(await answers()).toBe(true);
+  });
+
+  it('stays closed when the app closes while its server comes back', async () => {
+    const { bare, runtime, answers } = await startRuntime();
+    await takeListeningSocket();
+    bare.emit('resume');
+    await closeRuntime(runtime);
+    runtimes.splice(runtimes.indexOf(runtime), 1);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(await answers()).toBe(false);
+  });
+
+  it('logs when the port stays taken, and listens again on the next resume', async () => {
+    const { bare, origin, answers } = await startRuntime();
+    const { port } = new URL(origin);
+    await takeListeningSocket();
+    const blocker = net.createServer((socket) => socket.destroy());
+    await new Promise<void>((resolve) =>
+      blocker.listen(Number(port), '127.0.0.1', () => resolve()),
+    );
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    bare.emit('resume');
+    await vi.waitFor(
+      () =>
+        expect(failed).toHaveBeenCalledWith(
+          expect.stringContaining('[runtime] could not listen again'),
+        ),
+      { timeout: 10_000 },
+    );
+    failed.mockRestore();
+    await new Promise<void>((resolve) => blocker.close(() => resolve()));
+
+    bare.emit('resume');
+    await vi.waitFor(async () => expect(await answers()).toBe(true), {
+      timeout: 5_000,
+    });
+  }, 20_000);
 });

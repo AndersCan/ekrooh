@@ -1162,13 +1162,19 @@ export function createReopenableLoopbackServer(
 
   async function reopenOnce(): Promise<Either<Error, boolean>> {
     if (!originPromise || closed) return [null, false];
-    const bound = await originPromise;
+    // The first bind failed, so there is no socket to lose: report that.
+    const [bindError, bound] = await originPromise.then(
+      (boundOrigin): Either<Error, string> => [null, boundOrigin],
+      (error: Error): Either<Error, string> => [error, null],
+    );
+    if (bindError !== null || bound === null) return [bindError, null];
     const boundPort = Number(bound.slice(bound.lastIndexOf(':') + 1));
     if ((await isListening(boundPort)) || closed) return [null, false];
     await dropServer(server);
     for (let attempt = 1; ; attempt++) {
       const [error] = await listenAgain(boundPort);
-      if (error === null) return [null, true];
+      // Closed while listening: the new server was shut at once, so no reopen.
+      if (error === null) return [null, !closed];
       if (attempt === REOPEN_ATTEMPTS || closed) return [error, null];
       await new Promise((resolve) => setTimeout(resolve, REOPEN_RETRY_MS));
     }

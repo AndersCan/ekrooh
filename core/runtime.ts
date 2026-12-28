@@ -17,7 +17,6 @@ import { createLogRingBuffer } from './logs/store';
 import { registerLogRoutes } from './logs/routes';
 import type { LogLevel, LogStore } from './logs/types';
 import {
-  createLoopbackServer,
   createReopenableLoopbackServer,
   type LoopbackServer,
 } from './server/static-file-server';

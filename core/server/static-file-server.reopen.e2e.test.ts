@@ -46,6 +46,17 @@ function takeListeningSocket(): Promise<void> {
   return new Promise((resolve) => lost.close(() => resolve()));
 }
 
+function canConnect(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.connect(port, '127.0.0.1');
+    socket.on('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.on('error', () => resolve(false));
+  });
+}
+
 function get(url: string, cookie?: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const req = http.get(
@@ -129,4 +140,100 @@ describe('createReopenableLoopbackServer.reopen', () => {
 
     expect(await server.reopen()).toEqual([null, false]);
   });
+  it('resolves with the error when the first bind never happened', async () => {
+    const blocker = net.createServer();
+    await new Promise<void>((resolve) =>
+      blocker.listen(0, '127.0.0.1', () => resolve()),
+    );
+    const address = blocker.address();
+    if (typeof address !== 'object' || address === null) {
+      throw new Error('blocker has no address');
+    }
+    const port = address.port;
+    cleanup.push(
+      () => new Promise<void>((resolve) => blocker.close(() => resolve())),
+    );
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reopen-'));
+    const server = createReopenableLoopbackServer({
+      auth: true,
+      token: TOKEN,
+      port,
+    });
+    cleanup.push(
+      () => new Promise<void>((resolve) => server.close(() => resolve())),
+    );
+    await expect(server.origin()).rejects.toThrow(/EADDRINUSE/);
+
+    const [error, listened] = await server.reopen();
+    expect(listened).toBeNull();
+    expect(error?.message).toMatch(/EADDRINUSE/);
+  });
+
+  it('does nothing before the origin is bound', async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reopen-'));
+    const server = createReopenableLoopbackServer({ auth: true, token: TOKEN });
+    cleanup.push(
+      () => new Promise<void>((resolve) => server.close(() => resolve())),
+    );
+
+    expect(await server.reopen()).toEqual([null, false]);
+  });
+
+  it('does not listen again when closed during a reopen', async () => {
+    const server = setup();
+    const { port } = await server.credentials();
+    await takeListeningSocket();
+    const blocker = net.createServer((socket) => socket.destroy());
+    await new Promise<void>((resolve) =>
+      blocker.listen(port, '127.0.0.1', () => resolve()),
+    );
+
+    const pending = server.reopen();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => blocker.close(() => resolve()));
+
+    expect(await pending).toEqual([null, false]);
+    expect(await canConnect(port)).toBe(false);
+  }, 15_000);
+
+  it('does not drop a server whose first probe was silent', async () => {
+    const server = setup();
+    await server.credentials();
+    const live = listening[listening.length - 1];
+    const [original] = live.listeners('request');
+    if (typeof original !== 'function') throw new Error('no request handler');
+    live.removeAllListeners('request');
+    // The first request gets no answer: a busy thread looks like this.
+    let swallowed = false;
+    live.on('request', (request, response) => {
+      if (!swallowed) {
+        swallowed = true;
+        return;
+      }
+      original(request, response);
+    });
+
+    expect(await server.reopen()).toEqual([null, false]);
+    expect(listening).toHaveLength(1);
+  }, 10_000);
+
+  it('closes the lost server once across tries while the port stays taken', async () => {
+    const server = setup();
+    const { port } = await server.credentials();
+    await takeListeningSocket();
+    const blocker = net.createServer((socket) => socket.destroy());
+    await new Promise<void>((resolve) =>
+      blocker.listen(port, '127.0.0.1', () => resolve()),
+    );
+    cleanup.push(
+      () => new Promise<void>((resolve) => blocker.close(() => resolve())),
+    );
+    const lost = listening[listening.length - 1];
+    const close = vi.spyOn(lost, 'close');
+
+    expect((await server.reopen())[1]).toBeNull();
+    expect((await server.reopen())[1]).toBeNull();
+    expect(close).toHaveBeenCalledTimes(1);
+  }, 30_000);
 });
