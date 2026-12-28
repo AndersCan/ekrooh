@@ -41,6 +41,7 @@ import {
 import { join, relative, dirname } from 'node:path';
 import { createRequire } from 'node:module';
 import { localLinkTargets } from './docs-links/docs-links.ts';
+import { declExportNames } from './docs-exports/decl-exports.ts';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
@@ -139,35 +140,6 @@ function declFileFor(subpath: string) {
 }
 
 /**
- * Names exported by a built .d.mts file: `export {...}` / `export type {...}`
- * lists plus inline `export declare function X` / `export interface X` forms
- * (TypeScript 7 emits the latter instead of one trailing export list).
- */
-function extractDeclExports(file: string): Set<string> {
-  const source = read(file);
-  const names = new Set<string>();
-  for (const m of source.matchAll(
-    /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:function|const|let|var|class|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)/gm,
-  )) {
-    names.add(m[1]);
-  }
-  // `export default` makes `default` a name a default import can bind to.
-  if (/^export\s+default\b/m.test(source)) names.add('default');
-  // An export list names what the module exports: for `a as b` that is `b`.
-  for (const m of source.matchAll(/export\s+(?:type\s*)?\{([^}]+)\}/g)) {
-    for (const raw of m[1].split(',')) {
-      const parts = raw
-        .trim()
-        .replace(/^type\s+/, '')
-        .split(/\s+as\s+/);
-      const name = (parts[parts.length - 1] ?? '').trim();
-      if (name) names.add(name);
-    }
-  }
-  return names;
-}
-
-/**
  * Captures: 1 default binding, 2 named bindings, 3 specifier. Any mix of the
  * default, named and namespace forms matches, so the subpath check runs.
  */
@@ -203,7 +175,7 @@ for (const page of pages) {
       continue;
     }
 
-    const exported = extractDeclExports(decl);
+    const exported = declExportNames(read(decl));
     if (exported.size === 0) {
       fail(`${relative(ROOT, page)} — cannot parse exports from ${decl}`);
       continue;

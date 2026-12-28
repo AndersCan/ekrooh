@@ -32,6 +32,9 @@ const PROBES: Record<string, string[]> = {
   ],
   'probe-gd-never': ['The `?token=` query must never be used.'],
   'probe-gd-removed': ['The `?token=` query was removed in 0.8.'],
+  'probe-gd-bare-no': [
+    'Send `?token=abc123` on the first request, no matter what.',
+  ],
 };
 
 interface PageForOptions {
@@ -95,6 +98,12 @@ describe('docs-check Gate D: ?token= exemption', () => {
 
   it('keeps passing a ?token= line that says it was removed', () => {
     expect(reportedLines('probe-gd-removed')).toEqual([]);
+  });
+
+  it('flags a ?token= line whose only negation is a bare "no"', () => {
+    expect(reportedLines('probe-gd-bare-no')).toEqual([
+      expect.stringContaining('?token='),
+    ]);
   });
 });
 
