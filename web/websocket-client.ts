@@ -555,7 +555,11 @@ export function createWebSocketTransport(
       failQueuedMessages(CLOSED_MESSAGE);
     },
     reconnect() {
-      if (closed || machine.isConnected()) return;
+      const liveSocket =
+        machine.isConnected() &&
+        socket &&
+        socket.readyState !== WebSocket.CLOSED;
+      if (closed || liveSocket) return;
       onForeground();
     },
     ready() {
