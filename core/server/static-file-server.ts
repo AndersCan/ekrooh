@@ -139,10 +139,10 @@ function realRoot(dirPath: string): string | null {
   }
 }
 
-/** The longest Origin/Host value echoed into a log line. */
 const REOPEN_PROBE_MS = 1000;
 const REOPEN_ATTEMPTS = 20;
 const REOPEN_RETRY_MS = 100;
+/** The longest Origin/Host value echoed into a log line. */
 const MAX_LOGGED_REASON_CHARS = 200;
 /** Upgrade rejections logged per window; the rest are counted and reported
  * once when the window ends. Any website can trigger a rejected upgrade, so
@@ -1137,6 +1137,21 @@ export function createReopenableLoopbackServer(
     return settled === 'alive';
   }
 
+  function isSocketIterable(
+    value: unknown,
+  ): value is Iterable<{ destroy(): void }> {
+    return (
+      typeof value === 'object' && value !== null && Symbol.iterator in value
+    );
+  }
+
+  /** The sockets a server still lists in `connections`, when it has them. */
+  function listedSockets(listening: HttpServer): Iterable<{ destroy(): void }> {
+    if (!('connections' in listening)) return [];
+    const { connections } = listening;
+    return isSocketIterable(connections) ? connections : [];
+  }
+
   /** Closes the lost listening server with all its connections. */
   function dropServer(lost: HttpServer): Promise<void> {
     // Already dropped by an earlier try that could not listen again.
@@ -1144,7 +1159,9 @@ export function createReopenableLoopbackServer(
     dropped = lost;
     return new Promise((resolve) => {
       lost.close(() => resolve());
-      lost.closeAllConnections();
+      // Older bare-http1 releases have no closeAllConnections().
+      for (const socket of Array.from(listedSockets(lost))) socket.destroy();
+      lost.closeAllConnections?.();
     });
   }
 

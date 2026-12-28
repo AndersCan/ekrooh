@@ -436,13 +436,15 @@ export function createWorkletRuntime(
   const onSuspend = () => server.pauseBootstrapClock?.();
   // iOS can take the listening socket while the app is suspended; listen
   // again on the same port so the page keeps its origin.
-  const onResume = () => {
+  function onResume() {
     server.resumeBootstrapClock?.();
-    void server.reopen().then(([error]) => {
-      if (error)
-        console.error(`[runtime] could not listen again: ${error.message}`);
-    });
-  };
+    function report(error: unknown) {
+      if (!error) return;
+      const reason = error instanceof Error ? error.message : 'unknown error';
+      console.error(`[runtime] could not listen again: ${reason}`);
+    }
+    void server.reopen().then(([error]) => report(error), report);
+  }
   const bareEvents =
     typeof Bare !== 'undefined' && typeof Bare?.on === 'function' ? Bare : null;
   bareEvents?.on?.('suspend', onSuspend);

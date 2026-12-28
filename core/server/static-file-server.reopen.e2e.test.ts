@@ -236,4 +236,23 @@ describe('createReopenableLoopbackServer.reopen', () => {
     expect((await server.reopen())[1]).toBeNull();
     expect(close).toHaveBeenCalledTimes(1);
   }, 30_000);
+
+  it('listens again on the same port when the lost server has no closeAllConnections', async () => {
+    const server = setup();
+    const { origin, port } = await server.credentials();
+    // Older bare-http1 releases have no closeAllConnections().
+    Object.defineProperty(
+      listening[listening.length - 1],
+      'closeAllConnections',
+      {
+        value: undefined,
+        configurable: true,
+      },
+    );
+    await takeListeningSocket();
+
+    expect(await server.reopen()).toEqual([null, true]);
+
+    expect(await server.credentials()).toMatchObject({ origin, port });
+  }, 10_000);
 });

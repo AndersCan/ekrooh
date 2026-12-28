@@ -806,7 +806,9 @@ describe('runtime teardown', () => {
     expect(ipc.write).toHaveBeenCalledTimes(1);
     const hostId = (
       protocol.decode(new Uint8Array(ipc.write.mock.calls[0][0] as Buffer))
-        .header as { requestId: string }
+        .header as {
+        requestId: string;
+      }
     ).requestId;
 
     const client = await openProtocolSocket(creds);
@@ -1287,4 +1289,28 @@ describe('runtime listens again on resume', () => {
       timeout: 5_000,
     });
   }, 20_000);
+
+  it('logs when reopen() rejects', async () => {
+    const { bare } = await startRuntime();
+    // A lost server whose sockets cannot be dropped makes reopen() reject.
+    const lost = created[created.length - 1];
+    await new Promise<void>((resolve) => lost.close(() => resolve()));
+    Object.defineProperty(lost, 'closeAllConnections', {
+      value: () => {
+        throw new Error('reopen broke');
+      },
+      configurable: true,
+    });
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    bare.emit('resume');
+    await vi.waitFor(() =>
+      expect(failed).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '[runtime] could not listen again: reopen broke',
+        ),
+      ),
+    );
+    failed.mockRestore();
+  });
 });
