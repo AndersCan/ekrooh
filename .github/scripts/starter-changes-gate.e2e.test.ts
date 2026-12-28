@@ -320,6 +320,7 @@ test('the ios job does not depend on the changes gate', () => {
   const job = workflow.slice(workflow.indexOf('\n  ios:\n'));
   assert.doesNotMatch(job, /^    needs:/m);
   assert.doesNotMatch(job, /needs\.changes/);
+  assert.match(job, /!github\.event\.pull_request\.draft/);
   assert.match(
     job,
     /contains\(github\.event\.pull_request\.labels\.\*\.name, 'ios'\)/,
