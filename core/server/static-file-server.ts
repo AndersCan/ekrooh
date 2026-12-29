@@ -140,6 +140,8 @@ function realRoot(dirPath: string): string | null {
 }
 
 const REOPEN_PROBE_MS = 1000;
+/** The probe's request header; its value numbers each probe. */
+const PROBE_HEADER = 'x-ekrooh-probe';
 const REOPEN_ATTEMPTS = 20;
 const REOPEN_RETRY_MS = 100;
 /** The longest Origin/Host value echoed into a log line. */
@@ -1084,6 +1086,7 @@ export function createReopenableLoopbackServer(
   // Replaced by `reopen()` when iOS takes the listening socket.
   let server: HttpServer = createHttpServer();
   let closed = false;
+  let probeCount = 0;
   let dropped: HttpServer | null = null;
   let lastReopen: Promise<unknown> = Promise.resolve();
 
@@ -1102,10 +1105,17 @@ export function createReopenableLoopbackServer(
     return originPromise;
   }
 
-  /** Asks the listening server itself: "alive" (any answer), "refused" (no
-   * listener) or "silent" (no answer within the limit). */
-  function probe(boundPort: number): Promise<'alive' | 'refused' | 'silent'> {
+  /** Asks the listening server itself with a request only it can answer:
+   * "alive" (its own handler saw this probe's number), "lost" (no listener,
+   * or another program answered) or "silent" (no answer within the limit). */
+  function probe(boundPort: number): Promise<'alive' | 'lost' | 'silent'> {
     return new Promise((resolve) => {
+      const probeNumber = String(++probeCount);
+      let received = false;
+      function onRequest(request: HTTPIncomingMessage) {
+        if (request.headers[PROBE_HEADER] === probeNumber) received = true;
+      }
+      server.on('request', onRequest);
       const timer = setTimeout(() => finish('silent'), REOPEN_PROBE_MS);
       const request = http.request(
         {
@@ -1114,18 +1124,20 @@ export function createReopenableLoopbackServer(
           path: '/',
           method: 'HEAD',
           agent: false,
+          headers: { [PROBE_HEADER]: probeNumber },
         },
         (response) => {
           response.on('error', () => {});
-          finish('alive');
+          finish(received ? 'alive' : 'lost');
         },
       );
-      function finish(result: 'alive' | 'refused' | 'silent') {
+      function finish(result: 'alive' | 'lost' | 'silent') {
         clearTimeout(timer);
+        server.off('request', onRequest);
         resolve(result);
         request.destroy();
       }
-      request.on('error', () => finish('refused'));
+      request.on('error', () => finish('lost'));
       request.end();
     });
   }
