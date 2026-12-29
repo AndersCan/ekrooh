@@ -115,7 +115,10 @@ function runGate(event: string, options: RunGateOptions): string {
  * @param {RunGateOptions} options
  * @returns {Record<string, string>}
  */
-function runGateOutputs(event: string, options: RunGateOptions): Record<string, string> {
+function runGateOutputs(
+  event: string,
+  options: RunGateOptions,
+): Record<string, string> {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'starter-gate-'));
   try {
     return runGateIn(root, { event, changed: options.changed });
@@ -135,7 +138,10 @@ interface RunGateInOptions {
  * @param {RunGateInOptions} options
  * @returns {Record<string, string>}
  */
-function runGateIn(root: string, options: RunGateInOptions): Record<string, string> {
+function runGateIn(
+  root: string,
+  options: RunGateInOptions,
+): Record<string, string> {
   const { event } = options;
   const dir = path.join(root, 'repo');
   fs.mkdirSync(dir);
@@ -237,18 +243,25 @@ test('a pull request that changes README.md skips the web job too', () => {
 
 test('a pull request that changes core/x.ts or vite.config.js runs only the web job', () => {
   for (const file of ['core/x.ts', 'vite.config.js']) {
-    assert.deepEqual(runGateOutputs('pull_request', { changed: [file] }), {
-      starter: 'false',
-      web: 'true',
-    }, file);
+    assert.deepEqual(
+      runGateOutputs('pull_request', { changed: [file] }),
+      {
+        starter: 'false',
+        web: 'true',
+      },
+      file,
+    );
   }
 });
 
 test('a pull request that changes e2e/package.json runs the starter and web jobs', () => {
-  assert.deepEqual(runGateOutputs('pull_request', { changed: ['e2e/package.json'] }), {
-    starter: 'true',
-    web: 'true',
-  });
+  assert.deepEqual(
+    runGateOutputs('pull_request', { changed: ['e2e/package.json'] }),
+    {
+      starter: 'true',
+      web: 'true',
+    },
+  );
 });
 
 /** Root `npm ci` installs every workspace, so their manifests are starter inputs. */
