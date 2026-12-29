@@ -192,9 +192,59 @@ describe('createReopenableLoopbackServer.reopen', () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    const createdAtClose = listening.length;
 
     expect(await pending).toEqual([null, false]);
+    expect(listening.length).toBe(createdAtClose);
     expect(await canConnect(port)).toBe(false);
+  }, 15_000);
+
+  it('resolves without an error when closed while the port stays taken', async () => {
+    const server = setup();
+    const { port } = await server.credentials();
+    await takeListeningSocket();
+    const blocker = net.createServer((socket) => socket.destroy());
+    cleanup.push(
+      () => new Promise<void>((resolve) => blocker.close(() => resolve())),
+    );
+    await new Promise<void>((resolve) =>
+      blocker.listen(port, '127.0.0.1', () => resolve()),
+    );
+
+    const pending = server.reopen();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+
+    const [error, reopened] = await pending;
+    expect({ error: error ?? undefined, reopened }).toEqual({
+      error: undefined,
+      reopened: false,
+    });
+  }, 15_000);
+
+  it('reports an error when another web server holds the port', async () => {
+    const server = setup();
+    const { port } = await server.credentials();
+    await takeListeningSocket();
+    // Not via the recording spy, so it stays out of `listening`.
+    const foreign = realCreateServer((_request, response) => {
+      response.end('FOREIGN');
+    });
+    cleanup.push(
+      () => new Promise<void>((resolve) => foreign.close(() => resolve())),
+    );
+    await new Promise<void>((resolve) =>
+      foreign.listen(port, '127.0.0.1', () => resolve()),
+    );
+
+    const [error, reopened] = await server.reopen();
+    expect(error?.message).toMatch(/EADDRINUSE/);
+    expect(reopened ?? undefined).toBeUndefined();
+
+    await new Promise<void>((resolve) => foreign.close(() => resolve()));
+    const [again, listenedAgain] = await server.reopen();
+    expect(again ?? undefined).toBeUndefined();
+    expect(listenedAgain).toBe(true);
   }, 15_000);
 
   it('does not drop a server whose first probe was silent', async () => {
