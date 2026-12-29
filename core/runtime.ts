@@ -45,8 +45,13 @@ declare const Bare:
        * `idle` and `resume` mark the app's suspension lifecycle. */
       on?(event: string, listener: () => void): unknown;
       off?(event: string, listener: () => void): unknown;
+      /** Tells the host the worklet is idle, ending its iOS background task. */
+      idle?(): void;
     }
   | undefined;
+
+/** How long after `suspend` the runtime waits before it calls `Bare.idle()`. */
+const IDLE_AFTER_SUSPEND_MS = 5_000;
 
 function readBareArgv(): string[] {
   return typeof Bare !== 'undefined' && Array.isArray(Bare.argv)
@@ -433,10 +438,35 @@ export function createWorkletRuntime(
   // backgrounded between load and `/login` must still log in on resume. Only
   // `resume` restarts the clock; `wakeup` is a brief pass while still
   // suspended.
-  const onSuspend = () => server.pauseBootstrapClock?.();
+  // A suspended app ends its iOS background task only when the worklet calls
+  // `Bare.idle()`. The timer starts at `suspend` and is cancelled by `resume`,
+  // an early `idle` and `close()`, so a stale timer never idles a later
+  // suspension.
+  const bareIdle =
+    typeof Bare !== 'undefined' && typeof Bare?.idle === 'function'
+      ? Bare
+      : undefined;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  function cancelIdle() {
+    clearTimeout(idleTimer);
+    idleTimer = undefined;
+  }
+  function onSuspend() {
+    server.pauseBootstrapClock?.();
+    if (!bareIdle) return;
+    cancelIdle();
+    idleTimer = setTimeout(() => {
+      idleTimer = undefined;
+      bareIdle.idle?.();
+    }, IDLE_AFTER_SUSPEND_MS);
+  }
+  function onIdle() {
+    cancelIdle();
+  }
   // iOS can take the listening socket while the app is suspended; listen
   // again on the same port so the page keeps its origin.
   function onResume() {
+    cancelIdle();
     server.resumeBootstrapClock?.();
     function report(error: unknown) {
       if (!error) return;
@@ -449,6 +479,7 @@ export function createWorkletRuntime(
     typeof Bare !== 'undefined' && typeof Bare?.on === 'function' ? Bare : null;
   bareEvents?.on?.('suspend', onSuspend);
   bareEvents?.on?.('resume', onResume);
+  bareEvents?.on?.('idle', onIdle);
 
   let onIpcData: ((data: unknown) => void) | null = null;
   if (ipc) {
@@ -544,6 +575,8 @@ export function createWorkletRuntime(
       closed = true;
       bareEvents?.off?.('suspend', onSuspend);
       bareEvents?.off?.('resume', onResume);
+      bareEvents?.off?.('idle', onIdle);
+      cancelIdle();
       detachConsole();
       if (ipc && onIpcData) ipc.removeListener('data', onIpcData);
       // Pending host calls would otherwise wait out their timeout (up to
