@@ -10,6 +10,8 @@ is plumbing, not a product.
 Someone who can build a web page can ship a phone app whose devices talk directly
 to each other, with no server to run.
 
+Today the app's own start code, copied from the starter, starts the backend and,
+on iPhone, pauses it. Planned ([roadmap](docs/ROADMAP.md), items 2 and 4):
 Ekrooh starts an app and pauses it, so its author does not have to. When someone
 leaves while a transfer is running, Ekrooh helps finish it, as far as the phone
 allows. Otherwise nothing runs in the background. What is sent is the app's
