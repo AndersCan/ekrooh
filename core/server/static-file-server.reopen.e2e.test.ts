@@ -192,8 +192,10 @@ describe('createReopenableLoopbackServer.reopen', () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    const createdAtClose = listening.length;
 
     expect(await pending).toEqual([null, false]);
+    expect(listening.length).toBe(createdAtClose);
     expect(await canConnect(port)).toBe(false);
   }, 15_000);
 
@@ -213,7 +215,11 @@ describe('createReopenableLoopbackServer.reopen', () => {
     await new Promise((resolve) => setTimeout(resolve, 250));
     await new Promise<void>((resolve) => server.close(() => resolve()));
 
-    expect(await pending).toEqual([null, false]);
+    const [error, reopened] = await pending;
+    expect({ error: error ?? undefined, reopened }).toEqual({
+      error: undefined,
+      reopened: false,
+    });
   }, 15_000);
 
   it('does not drop a server whose first probe was silent', async () => {
