@@ -211,8 +211,11 @@ test('a push always runs the starter jobs', () => {
   assert.equal(runGate('push', { changed: ['README.md'] }), 'true');
 });
 
-test('a git error (no parent commit) falls through to true', () => {
-  assert.equal(runGate('pull_request', {}), 'true');
+test('a git error (no parent commit) falls through to true for both outputs', () => {
+  assert.deepEqual(runGateOutputs('pull_request', {}), {
+    starter: 'true',
+    web: 'true',
+  });
 });
 
 test('runGate removes its fixture directory', () => {
@@ -361,6 +364,14 @@ test('the ios job does not depend on the changes gate', () => {
     job,
     /contains\(github\.event\.pull_request\.labels\.\*\.name, 'ios'\)/,
   );
+});
+
+/** The web job waits for `changes` and runs unless the gate says web is false. */
+test('the web job is gated on changes.outputs.web', () => {
+  const start = workflow.indexOf('\n  web:\n');
+  const job = workflow.slice(start, workflow.indexOf('\n  android:\n', start));
+  assert.match(job, /^    needs: changes$/m);
+  assert.match(job, /needs\.changes\.outputs\.web != 'false'/);
 });
 
 /** One version pin: the file it lives in and the pattern that captures the version. */
