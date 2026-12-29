@@ -59,7 +59,20 @@ jobs:
         if: matrix.language == 'kotlin'
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
-          packages: platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+
+      # The NDK zip download was corrupt once ("Error reading Zip content"),
+      # which fails the setup action outright. Install it as its own step so
+      # the failure is visible here; no retry loop.
+      - name: Install Android NDK (kotlin)
+        if: matrix.language == 'kotlin'
+        run: |
+          sdkmanager=$(command -v sdkmanager || true)
+          if [ -z "$sdkmanager" ]; then
+            echo "sdkmanager not on PATH" >&2
+            exit 1
+          fi
+          yes | "$sdkmanager" --install "ndk;27.2.12479018"
 
       # The Bare Kit runtime (to.holepunch.bare.kit.IPC + Worklet) ships as a
       # prebuilt jar in prebuilds/android/bare-kit/classes.jar (gitignored,
