@@ -1057,7 +1057,7 @@ describe('CI and release invariants (docs/security.md §6)', () => {
         if (['node_modules', 'dist', '.git'].includes(entry.name)) continue;
         const rel = path.posix.join(dir, entry.name);
         if (entry.isDirectory()) walk(rel);
-        else if (/\.(ts|mjs|js)$/.test(entry.name)) files.push(rel);
+        else if (/\.(ts|mts|mjs|js)$/.test(entry.name)) files.push(rel);
       }
     }
     walk('.');
