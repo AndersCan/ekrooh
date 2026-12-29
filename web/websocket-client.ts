@@ -166,10 +166,11 @@ export interface MessageTransport {
    * custom transports still satisfy the interface. */
   close?(): void;
   /** Call from a person's Retry. After a given-up login, or while waiting to
-   * reconnect, tries again now. Does nothing while connected, connecting or
-   * closed. Never call it from a timer: a polling page must not post `/login`
-   * on every tick. Optional so existing custom transports still satisfy the
-   * interface. */
+   * reconnect, tries again now. Does nothing while connecting or closed, or
+   * connected with a socket that is open or closing; a connected transport
+   * whose socket is already closed drops it and opens a new one. Never call
+   * it from a timer: a polling page must not post `/login` on every tick.
+   * Optional so existing custom transports still satisfy the interface. */
   reconnect?(): void;
   /** Resolves once the transport is open, or has stopped trying (gave up,
    * closed, replaced). A request's timeout starts when the caller invokes, so
