@@ -260,7 +260,9 @@ test('a pull request that changes core/x.ts or vite.config.js runs only the web 
 test('a pull request that changes the Playwright install script runs only the web job', () => {
   // The web job installs Chromium through this script.
   assert.deepEqual(
-    runGateOutputs('pull_request', { changed: ['scripts/playwright-local-browsers.mjs'] }),
+    runGateOutputs('pull_request', {
+      changed: ['scripts/playwright-local-browsers.mjs'],
+    }),
     {
       starter: 'false',
       web: 'true',
