@@ -9,7 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `MessageTransport.reconnect()` tries again now after a given-up login or while waiting to reconnect, so an app's Retry button can recover. It does nothing while connected, connecting or closed.
+- `MessageTransport.reconnect()` tries again now after a given-up login or while waiting to reconnect, so an app's Retry button can recover. It does nothing while connecting or closed, or connected with a socket that is open or closing; a connected transport whose socket is already closed drops it and opens a new one.
 
 ### Fixed
 

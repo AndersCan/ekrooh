@@ -1323,7 +1323,7 @@ describe('createWebSocketTransport reconnect()', () => {
     }
   });
 
-  it('does nothing while connected: no second socket opens', async () => {
+  it('does nothing when connected to an open socket: no second socket opens', async () => {
     vi.useFakeTimers();
     try {
       vi.stubGlobal('window', { __ekrooh: { bootstrap: 'one-time-nonce' } });
