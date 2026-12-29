@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
@@ -1045,6 +1047,67 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect(mod.isDocsOnly(['.github/workflows/test.yml'])).toBe(false);
     expect(mod.isDocsOnly(['apps/docs/astro.config.mjs'])).toBe(false);
     expect(mod.isDocsOnly(['examples/LICENSE'])).toBe(false);
+  });
+
+  it('the kotlin CodeQL NDK step fails fast: one sdkmanager attempt, missing tool is an error', () => {
+    const codeql = workflowFiles().find(
+      (w) => w.file === '.github/workflows/codeql.yml',
+    );
+    if (!codeql) throw new Error('codeql.yml is missing');
+    const steps = Object.values(codeql.wf.jobs ?? {}).flatMap(
+      (job) => job.steps ?? [],
+    );
+    const step = steps.find((s) => s.name === 'Install Android NDK (kotlin)');
+    const script = step?.run;
+    if (typeof script !== 'string') {
+      throw new Error('NDK step has no run script');
+    }
+    const runScript: string = script;
+
+    /* Runs the step's script with a stub sdkmanager that logs each call and
+     * exits with the given status. Returns exit code and call count. */
+    interface StubOptions {
+      dir: string;
+    }
+    function runWithStub(status: number, options: StubOptions) {
+      const { dir } = options;
+      const log = path.join(dir, 'calls.log');
+      fs.writeFileSync(
+        path.join(dir, 'sdkmanager'),
+        `#!/bin/sh\necho call >> "${log}"\nexit ${status}\n`,
+      );
+      fs.chmodSync(path.join(dir, 'sdkmanager'), 0o755);
+      const result = spawnSync('/bin/bash', ['-e', '-c', runScript], {
+        env: { PATH: `${dir}:/usr/bin:/bin` },
+        encoding: 'utf8',
+      });
+      const calls = fs.existsSync(log)
+        ? fs.readFileSync(log, 'utf8').trim().split('\n').length
+        : 0;
+      return { code: result.status, calls };
+    }
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codeql-ndk-'));
+    try {
+      expect(runWithStub(0, { dir })).toEqual({ code: 0, calls: 1 });
+      expect(runWithStub(1, { dir })).toEqual({ code: 1, calls: 2 });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'codeql-ndk-empty-'));
+    try {
+      const result = spawnSync('/bin/bash', ['-e', '-c', runScript], {
+        env: { PATH: empty },
+        encoding: 'utf8',
+      });
+      expect({ code: result.status, stderr: result.stderr }).toEqual({
+        code: 1,
+        stderr: 'sdkmanager not on PATH\n',
+      });
+    } finally {
+      fs.rmSync(empty, { recursive: true, force: true });
+    }
   });
 
   it('no script reads import.meta.url through URL.pathname', () => {

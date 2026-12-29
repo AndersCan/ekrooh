@@ -61,27 +61,18 @@ jobs:
         with:
           packages: platform-tools platforms;android-35 build-tools;35.0.0
 
-      # The NDK zip download is intermittently corrupt ("Error reading Zip
-      # content"), which fails the setup action outright. Install it here
-      # with retries, clearing sdkmanager's download cache between attempts
-      # so a bad zip is fetched again.
+      # The NDK zip download was corrupt once ("Error reading Zip content"),
+      # which fails the setup action outright. Install it as its own step so
+      # the failure is visible here; no retry loop.
       - name: Install Android NDK (kotlin)
         if: matrix.language == 'kotlin'
         run: |
-          sdkmanager=$(command -v sdkmanager)
+          sdkmanager=$(command -v sdkmanager || true)
           if [ -z "$sdkmanager" ]; then
             echo "sdkmanager not on PATH" >&2
             exit 1
           fi
-          for attempt in 1 2 3; do
-            if yes | "$sdkmanager" --install "ndk;27.2.12479018"; then
-              exit 0
-            fi
-            echo "NDK install attempt $attempt failed; clearing cache and retrying" >&2
-            rm -rf "$HOME/.android/cache"
-            sleep 10
-          done
-          exit 1
+          yes | "$sdkmanager" --install "ndk;27.2.12479018"
 
       # The Bare Kit runtime (to.holepunch.bare.kit.IPC + Worklet) ships as a
       # prebuilt jar in prebuilds/android/bare-kit/classes.jar (gitignored,
