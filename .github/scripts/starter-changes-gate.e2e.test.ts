@@ -244,8 +244,9 @@ test('a pull request that changes README.md skips the web job too', () => {
   });
 });
 
-test('a pull request that changes core/x.ts or vite.config.js runs only the web job', () => {
-  for (const file of ['core/x.ts', 'vite.config.js']) {
+test('a pull request that changes core/x.ts, vite.config.js or tsconfig.json runs only the web job', () => {
+  // tsconfig.json sets the .d.mts output of the packed package (pack.dts).
+  for (const file of ['core/x.ts', 'vite.config.js', 'tsconfig.json']) {
     assert.deepEqual(
       runGateOutputs('pull_request', { changed: [file] }),
       {
