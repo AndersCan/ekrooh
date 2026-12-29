@@ -108,12 +108,22 @@ final class IOSAppUITests: XCTestCase {
     return match.exists ? match.label : "<no result rendered>"
   }
 
+  /// When the first wait misses, keep waiting up to 15s for any result line.
+  /// The message then tells a late answer (expected text appeared after the
+  /// 20s budget), a late error, and nothing rendered apart, with the total
+  /// elapsed time. This is diagnosis only; it does not extend the pass budget.
   private func assertResult(
     _ app: XCUIApplication, containing text: String, _ message: String
   ) {
-    if !waitForResult(app, containing: text) {
-      XCTFail(
-        "\(message) — harness showed: \(resultText(app))\n\(app.debugDescription)")
-    }
+    let started = Date()
+    if waitForResult(app, containing: text) { return }
+    let anyResult = NSPredicate(format: "label MATCHES %@", ".*(ok:|failed:).*")
+    _ = app.staticTexts.matching(anyResult).firstMatch.waitForExistence(timeout: 15)
+    let elapsed = Int(Date().timeIntervalSince(started))
+    let late = app.staticTexts.matching(
+      NSPredicate(format: "label CONTAINS %@", text)
+    ).firstMatch.exists
+    XCTFail(
+      "\(message) after \(elapsed)s (expected text rendered late: \(late ? "yes" : "no")) — harness showed: \(resultText(app))\n\(app.debugDescription)")
   }
 }
