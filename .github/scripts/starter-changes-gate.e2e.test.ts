@@ -100,12 +100,25 @@ interface RunGateOptions {
 
 /**
  * Base commit with every file, then a head commit rewriting `changed`. Runs the gate
- * as GitHub does (`bash -e`) and returns the `starter` output.
+ * as GitHub does (`bash -e`) and returns its `starter` output.
  * @param {string} event
  * @param {RunGateOptions} options
  * @returns {string}
  */
 function runGate(event: string, options: RunGateOptions): string {
+  return runGateOutputs(event, options).starter;
+}
+
+/**
+ * Like runGate, but returns every output the gate writes (`starter` and `web`).
+ * @param {string} event
+ * @param {RunGateOptions} options
+ * @returns {Record<string, string>}
+ */
+function runGateOutputs(
+  event: string,
+  options: RunGateOptions,
+): Record<string, string> {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'starter-gate-'));
   try {
     return runGateIn(root, { event, changed: options.changed });
@@ -123,9 +136,12 @@ interface RunGateInOptions {
 /**
  * @param {string} root
  * @param {RunGateInOptions} options
- * @returns {string}
+ * @returns {Record<string, string>}
  */
-function runGateIn(root: string, options: RunGateInOptions): string {
+function runGateIn(
+  root: string,
+  options: RunGateInOptions,
+): Record<string, string> {
   const { event } = options;
   const dir = path.join(root, 'repo');
   fs.mkdirSync(dir);
@@ -150,11 +166,14 @@ function runGateIn(root: string, options: RunGateInOptions): string {
     env: { ...gitEnv, GITHUB_EVENT_NAME: event, GITHUB_OUTPUT: output },
     stdio: 'pipe',
   });
-  const match = fs
-    .readFileSync(output, 'utf8')
-    .match(/^starter=(true|false)$/m);
-  assert.ok(match, 'the gate wrote no starter output');
-  return match[1];
+  const outputs = Object.fromEntries(
+    [...fs.readFileSync(output, 'utf8').matchAll(/^(\w+)=(true|false)$/gm)].map(
+      (match) => [match[1], match[2]],
+    ),
+  );
+  assert.ok(outputs.starter, 'the gate wrote no starter output');
+  assert.ok(outputs.web, 'the gate wrote no web output');
+  return outputs;
 }
 
 test('a pull request that changes e2e/package.json runs the starter jobs', () => {
@@ -192,8 +211,11 @@ test('a push always runs the starter jobs', () => {
   assert.equal(runGate('push', { changed: ['README.md'] }), 'true');
 });
 
-test('a git error (no parent commit) falls through to true', () => {
-  assert.equal(runGate('pull_request', {}), 'true');
+test('a git error (no parent commit) falls through to true for both outputs', () => {
+  assert.deepEqual(runGateOutputs('pull_request', {}), {
+    starter: 'true',
+    web: 'true',
+  });
 });
 
 test('runGate removes its fixture directory', () => {
@@ -207,10 +229,42 @@ test('runGate removes its fixture directory', () => {
   assert.deepEqual(after, before);
 });
 
-test('push and pull_request triggers both list e2e/package.json', () => {
-  for (const event of ['push', 'pull_request']) {
-    assert.match(triggerPaths(event), /^ {6}- e2e\/package\.json$/m, event);
+test('the push trigger lists e2e/package.json', () => {
+  assert.match(triggerPaths('push'), /^ {6}- e2e\/package\.json$/m);
+});
+
+test('the pull_request trigger has no paths filter, so every pull request starts the workflow', () => {
+  assert.doesNotMatch(triggerSection('pull_request'), /^ {4}paths:/m);
+});
+
+test('a pull request that changes README.md skips the web job too', () => {
+  assert.deepEqual(runGateOutputs('pull_request', { changed: ['README.md'] }), {
+    starter: 'false',
+    web: 'false',
+  });
+});
+
+test('a pull request that changes core/x.ts or vite.config.js runs only the web job', () => {
+  for (const file of ['core/x.ts', 'vite.config.js']) {
+    assert.deepEqual(
+      runGateOutputs('pull_request', { changed: [file] }),
+      {
+        starter: 'false',
+        web: 'true',
+      },
+      file,
+    );
   }
+});
+
+test('a pull request that changes e2e/package.json runs the starter and web jobs', () => {
+  assert.deepEqual(
+    runGateOutputs('pull_request', { changed: ['e2e/package.json'] }),
+    {
+      starter: 'true',
+      web: 'true',
+    },
+  );
 });
 
 /** Root `npm ci` installs every workspace, so their manifests are starter inputs. */
@@ -226,19 +280,14 @@ test('a pull request that changes a workspace package.json runs the starter jobs
   }
 });
 
-test('push and pull_request triggers both list the workspace manifests', () => {
-  for (const event of ['push', 'pull_request']) {
-    const section = triggerSection(event);
-    for (const entry of [
-      'examples/web/package.json',
-      'examples/consumer-basic/package.json',
-      "'apps/*/package.json'",
-    ]) {
-      assert.ok(
-        section.split('\n').includes(`      - ${entry}`),
-        `${event}: ${entry}`,
-      );
-    }
+test('the push trigger lists the workspace manifests', () => {
+  const section = triggerSection('push');
+  for (const entry of [
+    'examples/web/package.json',
+    'examples/consumer-basic/package.json',
+    "'apps/*/package.json'",
+  ]) {
+    assert.ok(section.split('\n').includes(`      - ${entry}`), entry);
   }
 });
 
@@ -297,22 +346,12 @@ function isCoveredByGate(
   return entry.endsWith('/**') && options.pathspec.includes(entry.slice(0, -3));
 }
 
-/**
- * Pull-request triggers that only start the web job (it installs this PR's packed
- * package). Android and iOS are gated by `needs.changes`, so the gate leaves these out.
- */
-const WEB_ONLY_PATHS = ['core/**', 'plugins/**', 'web/**', 'vite.config.js'];
-
-test('every paths: entry of the push and pull_request triggers is covered by the gate pathspec', () => {
+test('every paths: entry of the push trigger is covered by the gate pathspec', () => {
   const pathspec = gatePathspec();
-  const missing = new Set();
-  for (const event of ['push', 'pull_request']) {
-    for (const entry of triggerPathEntries(event)) {
-      if (WEB_ONLY_PATHS.includes(entry)) continue;
-      if (!isCoveredByGate(entry, { pathspec })) missing.add(entry);
-    }
-  }
-  assert.deepEqual([...missing], [], 'paths missing from the gate pathspec');
+  const missing = triggerPathEntries('push').filter(
+    (entry) => !isCoveredByGate(entry, { pathspec }),
+  );
+  assert.deepEqual(missing, [], 'paths missing from the gate pathspec');
 });
 
 /** The ios job has no changes gate: its own draft and label rules decide. */
@@ -325,6 +364,14 @@ test('the ios job does not depend on the changes gate', () => {
     job,
     /contains\(github\.event\.pull_request\.labels\.\*\.name, 'ios'\)/,
   );
+});
+
+/** The web job waits for `changes` and runs unless the gate says web is false. */
+test('the web job is gated on changes.outputs.web', () => {
+  const start = workflow.indexOf('\n  web:\n');
+  const job = workflow.slice(start, workflow.indexOf('\n  android:\n', start));
+  assert.match(job, /^    needs: changes$/m);
+  assert.match(job, /needs\.changes\.outputs\.web != 'false'/);
 });
 
 /** One version pin: the file it lives in and the pattern that captures the version. */
