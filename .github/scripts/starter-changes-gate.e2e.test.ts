@@ -261,7 +261,7 @@ test('a pull request that changes the Playwright install script runs only the we
   // The web job installs Chromium through this script.
   assert.deepEqual(
     runGateOutputs('pull_request', {
-      changed: ['scripts/playwright-local-browsers.mjs'],
+      changed: ['scripts/playwright-local-browsers.ts'],
     }),
     {
       starter: 'false',
