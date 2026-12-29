@@ -19,25 +19,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
     branches:
       - main
-    paths:
-      - 'examples/vote/**'
-      - .github/workflows/starter.yml
-      - .github/scripts/starter-vote-journey.mjs
-      - .github/scripts/starter-android-main-activity.test.ts
-      - .github/scripts/starter-changes-gate.e2e.test.ts
-      - '.github/scripts/starter-ios-reload/**'
-      # The web job installs this PR's @ekrooh/bare, so package changes run it too.
-      - 'core/**'
-      - 'plugins/**'
-      - 'web/**'
-      - package.json
-      - package-lock.json
-      - e2e/package.json
-      # Root npm ci installs every workspace, so their manifests are inputs too.
-      - examples/web/package.json
-      - examples/consumer-basic/package.json
-      - 'apps/*/package.json'
-      - vite.config.js
   schedule:
     # Nightly run: PRs only run the iOS job with the `ios` label.
     - cron: '41 4 * * *'
@@ -60,6 +41,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       starter: ${{ steps.diff.outputs.starter }}
+      web: ${{ steps.diff.outputs.web }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,19 +51,27 @@ jobs:
       - name: diff
         id: diff
         # Android and iOS test only the published package: skip them when a pull
-        # request leaves the starter alone. Any git error falls through to true.
+        # request leaves the starter alone. The web job also installs this PR's
+        # @ekrooh/bare, so it skips only when neither the starter nor the package
+        # changed. Any git error falls through to true.
         run: |
+          starter=true
+          web=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ] \
             && git diff --quiet HEAD^1 HEAD -- examples/vote e2e/package.json examples/web/package.json examples/consumer-basic/package.json 'apps/*/package.json' package.json package-lock.json .github/workflows/starter.yml .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-vote-journey.mjs .github/scripts/starter-changes-gate.e2e.test.ts .github/scripts/starter-ios-reload; then
-            echo "starter=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "starter=true" >> "$GITHUB_OUTPUT"
+            starter=false
+            if git diff --quiet HEAD^1 HEAD -- core plugins web vite.config.js; then
+              web=false
+            fi
           fi
+          echo "starter=$starter" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
 
   web:
     name: Starter / web
+    needs: changes
     runs-on: ubuntu-latest
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && needs.changes.outputs.web != 'false' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
