@@ -13,6 +13,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Work after an app is left now stops 5 s after suspend: the runtime calls `Bare.idle()`, so iOS ends the app's background task. Opening the app again cancels it.
 - A refused `/login` is logged once per refusal with its reason (one-time code already used, or unknown or expired code), rate limited like upgrade rejections. The credential is never logged.
 
 ## [0.9.1] - 2026-12-19
