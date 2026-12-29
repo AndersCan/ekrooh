@@ -60,7 +60,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ] \
             && git diff --quiet HEAD^1 HEAD -- examples/vote e2e/package.json examples/web/package.json examples/consumer-basic/package.json 'apps/*/package.json' package.json package-lock.json .github/workflows/starter.yml .github/scripts/starter-android-main-activity.test.ts .github/scripts/starter-vote-journey.mjs .github/scripts/starter-changes-gate.e2e.test.ts .github/scripts/starter-ios-reload; then
             starter=false
-            if git diff --quiet HEAD^1 HEAD -- core plugins web vite.config.js; then
+            if git diff --quiet HEAD^1 HEAD -- core plugins web vite.config.js scripts/playwright-local-browsers.ts; then
               web=false
             fi
           fi
