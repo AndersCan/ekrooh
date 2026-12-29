@@ -1189,10 +1189,13 @@ export function createReopenableLoopbackServer(
     if ((await isListening(boundPort)) || closed) return [null, false];
     await dropServer(server);
     for (let attempt = 1; ; attempt++) {
+      // Closed between tries: never bind again.
+      if (closed) return [null, false];
       const [error] = await listenAgain(boundPort);
       // Closed while listening: the new server was shut at once, so no reopen.
       if (error === null) return [null, !closed];
-      if (attempt === REOPEN_ATTEMPTS || closed) return [error, null];
+      if (closed) return [null, false];
+      if (attempt === REOPEN_ATTEMPTS) return [error, null];
       await new Promise((resolve) => setTimeout(resolve, REOPEN_RETRY_MS));
     }
   }
