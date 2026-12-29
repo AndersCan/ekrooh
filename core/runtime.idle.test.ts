@@ -107,6 +107,8 @@ describe('the runtime idles Bare 5 s after suspend', () => {
     vi.advanceTimersByTime(10_000);
     expect(idle.calls).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
+    expect(bare.listenerCount('idle')).toBe(0);
+    expect(bare.listenerCount('suspend')).toBe(0);
   });
 
   it('sets no timer where Bare.idle is missing', () => {
