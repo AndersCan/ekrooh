@@ -305,4 +305,38 @@ describe('createReopenableLoopbackServer.reopen', () => {
 
     expect(await server.credentials()).toMatchObject({ origin, port });
   }, 10_000);
+
+  it('keeps a slow server and its running request', async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reopen-'));
+    const server = createReopenableLoopbackServer({ auth: false });
+    server.mountDir('/', dir);
+    cleanup.push(
+      () => new Promise<void>((resolve) => server.close(() => resolve())),
+    );
+    const { origin } = await server.credentials();
+    const live = listening[listening.length - 1];
+    live.removeAllListeners('request');
+    // Answers only after 2.5 s, as a busy thread would.
+    let reached: () => void = () => {};
+    const handlerReached = new Promise<void>((resolve) => (reached = resolve));
+    live.on('request', (_request, response) => {
+      reached();
+      setTimeout(() => {
+        response.end('slow');
+      }, 2500);
+    });
+
+    const running = get(`${origin}/slow`);
+    await handlerReached;
+    async function reopenKeepsServer() {
+      const [error, reopened] = await server.reopen();
+      expect(error ?? undefined).toBeUndefined();
+      expect(reopened).toBe(false);
+    }
+    await reopenKeepsServer();
+    await reopenKeepsServer();
+
+    expect(await running).toBe(200);
+    expect(listening).toHaveLength(1);
+  }, 15_000);
 });
