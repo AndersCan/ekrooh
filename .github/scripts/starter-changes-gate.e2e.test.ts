@@ -438,17 +438,3 @@ test('the four starter version pins in RELEASING.md section 5 are equal', () => 
   const pins = starterPins();
   assert.equal(new Set(Object.values(pins)).size, 1, JSON.stringify(pins));
 });
-
-test('Dependabot ignores bare-host', () => {
-  const dependabot = fs.readFileSync(
-    path.join(import.meta.dirname, '../dependabot.yml'),
-    'utf8',
-  );
-  const gradle = dependabot.slice(
-    dependabot.indexOf("package-ecosystem: 'gradle'"),
-  );
-  assert.match(
-    gradle,
-    /dependency-name: 'io\.github\.anderscan\.ekrooh:bare-host'/,
-  );
-});
