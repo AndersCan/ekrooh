@@ -293,6 +293,33 @@ describe('public API snapshot', () => {
     );
   });
 
+  it('every inline declaration keyword in a shared chunk snapshots like its export list', () => {
+    const cases: Array<[string, string]> = [
+      ['export type X = number;', 'type X = number;'],
+      ['export const X = 1;', 'const X = 1;'],
+      ['export interface X { a: 1 }', 'interface X { a: 1 }'],
+      ['export function X(): void;', 'function X(): void;'],
+      ['export class X {}', 'class X {}'],
+      ['export enum X { A }', 'enum X { A }'],
+      [
+        'export declare namespace X { const a: 1; }',
+        'declare namespace X { const a: 1; }',
+      ],
+      [
+        'export declare module X { const a: 1; }',
+        'declare module X { const a: 1; }',
+      ],
+    ];
+    for (const [inline, plain] of cases) {
+      expect(chunkExportMap(inline).get('X')).toBe('X');
+      expect(
+        normalizeDeclaration(`${inline}\nexport {};`, { isEntry: false }),
+      ).toBe(
+        normalizeDeclaration(`${plain}\nexport { X };`, { isEntry: false }),
+      );
+    }
+  });
+
   it('an entry file keeps its inline declarations as written', () => {
     expect(
       normalizeDeclaration('export declare const Foo = 1;', { isEntry: true }),
