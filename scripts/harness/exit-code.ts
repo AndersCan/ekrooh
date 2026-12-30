@@ -3,8 +3,9 @@ import type { EventEmitter } from 'node:events';
 /**
  * Exit status for the harness launcher once its bare child has exited.
  * A child that exited normally keeps its code. A child killed by a signal has
- * no code: report 128 + signal number (the shell convention), so a crashed
- * harness fails the e2e run. The signal table is passed in so the mapping
+ * no code: report 128 + signal number (the shell convention). Playwright reads
+ * this status only until /health answers; a crash after that fails the run
+ * through its failing tests. The signal table is passed in so the mapping
  * stays pure.
  */
 export interface HarnessChildExit {
