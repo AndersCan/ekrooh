@@ -1105,15 +1105,15 @@ export function createReopenableLoopbackServer(
     return originPromise;
   }
 
-  /** Asks the listening server itself with a request only it can answer:
-   * "alive" (its own handler saw this probe's number), "lost" (no listener,
-   * or another program answered) or "silent" (no answer within the limit). */
+  /** Asks the listening server itself with a request only it can answer.
+   * "alive" means its own handler received this probe, whether or not it has
+   * answered yet; "lost" (no listener, or another program answered) or
+   * "silent" (no answer within the limit). */
   function probe(boundPort: number): Promise<'alive' | 'lost' | 'silent'> {
     return new Promise((resolve) => {
       const probeNumber = String(++probeCount);
-      let received = false;
       function onRequest(request: HTTPIncomingMessage) {
-        if (request.headers[PROBE_HEADER] === probeNumber) received = true;
+        if (request.headers[PROBE_HEADER] === probeNumber) finish('alive');
       }
       server.on('request', onRequest);
       const timer = setTimeout(() => finish('silent'), REOPEN_PROBE_MS);
@@ -1128,7 +1128,7 @@ export function createReopenableLoopbackServer(
         },
         (response) => {
           response.on('error', () => {});
-          finish(received ? 'alive' : 'lost');
+          finish('lost');
         },
       );
       function finish(result: 'alive' | 'lost' | 'silent') {

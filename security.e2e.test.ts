@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseWorkflow, type Workflow } from './test/parse-workflow';
 import { processEnv } from './scripts/env';
+import { spmDiffs } from './.github/scripts/spm-diff.ts';
 
 /**
  * Security invariants that write a temp dir and run real processes (bash,
@@ -226,6 +227,80 @@ esac
       expect(run({ GITHUB_EVENT_NAME: 'merge_group' })).toMatch(/^code=true$/m);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('SwiftPM zip is the verified prebuild (verify-spm-binary)', () => {
+  /** A temp dir with a prebuild at expected/ and an unpacked zip at unpacked/. */
+  function fixture(): { root: string; expected: string; unpacked: string } {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'spm-diff-'));
+    const expected = path.join(root, 'expected');
+    const unpacked = path.join(root, 'unpacked');
+    fs.mkdirSync(path.join(expected, 'ios-arm64'), { recursive: true });
+    fs.mkdirSync(path.join(unpacked, 'BareKit.xcframework', 'ios-arm64'), {
+      recursive: true,
+    });
+    for (const dir of [expected, path.join(unpacked, 'BareKit.xcframework')]) {
+      fs.writeFileSync(path.join(dir, 'Info.plist'), 'plist');
+      fs.writeFileSync(path.join(dir, 'ios-arm64', 'BareKit'), 'binary');
+    }
+    return { root, expected, unpacked };
+  }
+
+  it('gives no difference when the zip holds the same content', () => {
+    const { root, expected, unpacked } = fixture();
+    try {
+      expect(spmDiffs(expected, unpacked)).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reports a changed file that keeps its path and size', () => {
+    const { root, expected, unpacked } = fixture();
+    try {
+      fs.writeFileSync(
+        path.join(unpacked, 'BareKit.xcframework', 'Info.plist'),
+        'PLIST',
+      );
+      expect(spmDiffs(expected, unpacked)).toEqual([
+        'differs or missing: BareKit.xcframework/Info.plist',
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reports a symlink at the xcframework root, which the walk would follow', () => {
+    const { root, expected, unpacked } = fixture();
+    try {
+      const xcframework = path.join(unpacked, 'BareKit.xcframework');
+      fs.renameSync(xcframework, path.join(root, 'alt'));
+      fs.symlinkSync(path.join(root, 'alt'), xcframework);
+      expect(spmDiffs(expected, unpacked)).toEqual([
+        'differs or missing: BareKit.xcframework',
+        'differs or missing: BareKit.xcframework/Info.plist',
+        'differs or missing: BareKit.xcframework/ios-arm64',
+        'differs or missing: BareKit.xcframework/ios-arm64/BareKit',
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reports an extra top-level xcframework in the zip', () => {
+    const { root, expected, unpacked } = fixture();
+    try {
+      const stray = path.join(unpacked, 'Stray.xcframework');
+      fs.mkdirSync(stray);
+      fs.writeFileSync(path.join(stray, 'Info.plist'), 'plist');
+      expect(spmDiffs(expected, unpacked)).toEqual([
+        'extra in spm zip: Stray.xcframework',
+        'extra in spm zip: Stray.xcframework/Info.plist',
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 });

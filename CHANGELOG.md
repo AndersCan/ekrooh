@@ -13,8 +13,12 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- Work after an app is left now stops 5 s after suspend: the runtime calls `Bare.idle()`, so iOS ends the app's background task. Opening the app again cancels it.
 - A refused `/login` is logged once per refusal with its reason (one-time code already used, or unknown or expired code), rate limited like upgrade rejections. The credential is never logged.
+- A request waiting on a socket the browser had already closed is sent when the app returns or `reconnect()` is called, also when no retries are left.
+
+### Changed
+
+- Can break: work after an app is left now stops 5 s after suspend: the runtime calls `Bare.idle()`, so iOS ends the app's background task. Opening the app again cancels it. A transfer running when the app is left also pauses after 5 s and must be opened again.
 
 ## [0.9.1] - 2026-12-19
 

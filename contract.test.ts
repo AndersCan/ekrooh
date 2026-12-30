@@ -267,6 +267,75 @@ describe('public API snapshot', () => {
     ).toBe(committed);
   });
 
+  it('a shared chunk that declares its exports in place snapshots like its export list', () => {
+    // Newer bundler output: `export declare` in place, no trailing list.
+    expect(chunkExportMap('export declare const Foo = 1;').get('Foo')).toBe(
+      'Foo',
+    );
+    const listForm = normalizeDeclaration(
+      'declare const Foo = 1;\nexport { Foo };',
+      { isEntry: false },
+    );
+    const inlineForm = normalizeDeclaration(
+      'export declare const Foo = 1;\nexport {};',
+      { isEntry: false },
+    );
+    expect(inlineForm).toBe(listForm);
+  });
+
+  it('a name declared twice in a shared chunk is listed once', () => {
+    const inlineForm = normalizeDeclaration(
+      'export declare const X = 1;\nexport declare type X = number;',
+      { isEntry: false },
+    );
+    expect(inlineForm).toBe(
+      'declare const X = 1;\ndeclare type X = number;\nexport { X };',
+    );
+  });
+
+  it('every inline declaration keyword in a shared chunk snapshots like its export list', () => {
+    const cases: Array<[string, string]> = [
+      ['export type X = number;', 'type X = number;'],
+      ['export const X = 1;', 'const X = 1;'],
+      ['export interface X { a: 1 }', 'interface X { a: 1 }'],
+      ['export function X(): void;', 'function X(): void;'],
+      ['export class X {}', 'class X {}'],
+      ['export enum X { A }', 'enum X { A }'],
+      [
+        'export declare namespace X { const a: 1; }',
+        'declare namespace X { const a: 1; }',
+      ],
+      [
+        'export declare module X { const a: 1; }',
+        'declare module X { const a: 1; }',
+      ],
+    ];
+    for (const [inline, plain] of cases) {
+      expect(chunkExportMap(inline).get('X')).toBe('X');
+      expect(
+        normalizeDeclaration(`${inline}\nexport {};`, { isEntry: false }),
+      ).toBe(
+        normalizeDeclaration(`${plain}\nexport { X };`, { isEntry: false }),
+      );
+    }
+  });
+
+  it('an entry file keeps its inline declarations as written', () => {
+    expect(
+      normalizeDeclaration('export declare const Foo = 1;', { isEntry: true }),
+    ).toBe('export declare const Foo = 1;');
+  });
+
+  it('a shared chunk mixing inline declarations and a type export list keeps both', () => {
+    const mixed = normalizeDeclaration(
+      'declare type B = string;\nexport declare const A = 1;\nexport type { B };',
+      { isEntry: false },
+    );
+    expect(mixed).toBe(
+      'declare type B = string;\ndeclare const A = 1;\nexport type { B };\nexport { A };',
+    );
+  });
+
   it('the snapshot normalizer ignores comments and chunk aliases, not types', () => {
     // Two builds of one surface: different hashes, minified aliases, docs.
     const chunkA = chunkExportMap('export { Foo as $, Bar as Q };');

@@ -1257,6 +1257,33 @@ describe('createWebSocketTransport stale-socket guards (adv-E-3)', () => {
     expect(fresh.sent).toHaveLength(1);
     expect(hung.sent).toHaveLength(0);
   });
+
+  it('a request waiting on a dead socket is sent after reconnect(), even with no retries left', async () => {
+    const transport = createWebSocketTransport({
+      url: 'ws://test',
+      maxRetries: 0,
+      minBootWindowMs: 0,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const replies: unknown[] = [];
+    transport.subscribe((m) => replies.push(m));
+    const dead = lastSocket();
+    dead.open();
+    dead.readyState = FakeWebSocket.CLOSED;
+    transport.send(MessageType.ENVELOPE, {
+      type: 'INVOKE_REQUEST',
+      pluginId: 'core.health',
+      event: 'health.ping',
+      requestId: 'q',
+    });
+    transport.reconnect?.();
+    expect(replies).toEqual([]);
+    await vi.advanceTimersByTimeAsync(0);
+    const fresh = lastSocket();
+    expect(fresh).not.toBe(dead);
+    fresh.open();
+    expect(fresh.sent).toHaveLength(1);
+  });
 });
 
 describe('createWebSocketTransport reconnect()', () => {

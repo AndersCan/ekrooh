@@ -13,49 +13,14 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  lstatSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  readlinkSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spmDiffs, tree } from './spm-diff.ts';
 
 interface PrebuildsLock {
   spm: Record<string, { url: string; sha256: string }>;
-}
-
-/**
- * relative path → sha256, 'dir', or 'symlink -> <target>' for every entry
- * under dir. Symlink targets are compared, so a re-pointed link is a diff.
- */
-function tree(dir: string): Map<string, string> {
-  const out = new Map<string, string>();
-  function walk(rel: string): void {
-    for (const name of readdirSync(path.join(dir, rel)).sort()) {
-      const child = path.posix.join(rel, name);
-      const abs = path.join(dir, child);
-      const stat = lstatSync(abs);
-      if (stat.isSymbolicLink()) {
-        out.set(child, `symlink -> ${readlinkSync(abs)}`);
-      } else if (stat.isDirectory()) {
-        out.set(child, 'dir');
-        walk(child);
-      } else {
-        out.set(
-          child,
-          createHash('sha256').update(readFileSync(abs)).digest('hex'),
-        );
-      }
-    }
-  }
-  walk('');
-  return out;
 }
 
 async function main(): Promise<void> {
@@ -83,13 +48,7 @@ async function main(): Promise<void> {
     const out = path.join(tmp, 'out');
     execFileSync('unzip', ['-q', zip, '-d', out], { stdio: 'inherit' });
 
-    const want = tree(expectedDir);
-    const got = tree(path.join(out, 'BareKit.xcframework'));
-    const diffs: string[] = [];
-    for (const [p, h] of want)
-      if (got.get(p) !== h) diffs.push(`differs or missing: ${p}`);
-    for (const p of got.keys())
-      if (!want.has(p)) diffs.push(`extra in spm zip: ${p}`);
+    const diffs = spmDiffs(expectedDir, out);
     if (diffs.length > 0) {
       throw new Error(
         `The SwiftPM BareKit.xcframework.zip is not the verified prebuild:\n  ` +
@@ -97,7 +56,7 @@ async function main(): Promise<void> {
       );
     }
     console.log(
-      `spm zip (${pin.url}) matches the verified prebuild: ${want.size} entries.`,
+      `spm zip (${pin.url}) matches the verified prebuild: ${tree(expectedDir).size} entries.`,
     );
   } catch (err: unknown) {
     console.error(err instanceof Error ? err.message : String(err));
