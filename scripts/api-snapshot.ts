@@ -132,8 +132,9 @@ export function chunkExportMap(source: string): Map<string, string> {
   const map = new Map();
   const text = stripComments(source);
   for (const match of text.matchAll(LOCAL_EXPORT_RE)) {
-    for (const spec of parseSpecifiers(match[2]))
+    for (const spec of parseSpecifiers(match[2])) {
       map.set(spec.exported, spec.local);
+    }
   }
   for (const match of text.matchAll(INLINE_EXPORT_RE)) {
     map.set(match[1], match[1]);
