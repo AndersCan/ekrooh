@@ -118,13 +118,26 @@ function printSpecifiers(specs: Specifier[]): string {
 const IMPORT_RE =
   /import\s*(type\s*)?\{([^}]*)\}\s*from\s*(["'])(\.\/[^"']+)\3;?/g;
 const LOCAL_EXPORT_RE = /export\s*(type\s*)?\{([^}]*)\}(?!\s*from);?/g;
+/**
+ * Newer bundler output declares shared-chunk exports in place
+ * (`export declare const X`, `export type X = ...`) with no export list.
+ */
+const INLINE_EXPORT_RE =
+  /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:const\s+enum|enum|type|interface|const|let|var|function|class|namespace|module)\s+([A-Za-z_$][\w$]*)/gm;
+const INLINE_EXPORT_KEYWORD_RE =
+  /^export\s+(?=(?:declare\s+)?(?:abstract\s+)?(?:const\s+enum|enum|type(?!\s*\{)|interface|const|let|var|function|class|namespace|module)\b)/gm;
 
 /** A chunk's export map: exported (minified) name -> the declared name. */
 export function chunkExportMap(source: string): Map<string, string> {
   const map = new Map();
-  for (const m of stripComments(source).matchAll(LOCAL_EXPORT_RE)) {
-    for (const spec of parseSpecifiers(m[2]))
+  const text = stripComments(source);
+  for (const match of text.matchAll(LOCAL_EXPORT_RE)) {
+    for (const spec of parseSpecifiers(match[2])) {
       map.set(spec.exported, spec.local);
+    }
+  }
+  for (const match of text.matchAll(INLINE_EXPORT_RE)) {
+    map.set(match[1], match[1]);
   }
   return map;
 }
@@ -134,6 +147,27 @@ interface NormalizeDeclarationOptions {
   isEntry?: boolean;
   /** Chunk specifier (`./index-HASH.mjs`) -> that chunk's export map. */
   chunkExports?: Map<string, Map<string, string>>;
+}
+
+/**
+ * A shared chunk that declares its exports in place (`export declare ...`)
+ * is rewritten to the export-list form: the inline keyword is dropped and one
+ * trailing `export { ... }` lists the names, so the snapshot does not depend
+ * on which bundler style emitted the chunk.
+ */
+function inlineChunkToExportList(text: string): string {
+  // A name declared twice (`const X` beside `type X`) is listed once.
+  const names = new Set(
+    [...text.matchAll(INLINE_EXPORT_RE)].map((match) => match[1]),
+  );
+  if (names.size === 0) return text;
+  const body = text
+    .replace(INLINE_EXPORT_KEYWORD_RE, '')
+    .replace(/^export\s*\{\s*\};?\s*$/gm, '');
+  const list = printSpecifiers(
+    [...names].map((name) => ({ type: '', local: name, exported: name })),
+  );
+  return `${body}\nexport { ${list} };`;
 }
 
 /**
@@ -169,6 +203,7 @@ export function normalizeDeclaration(
     });
     return `import ${type ?? ''}{ ${printSpecifiers(specs)} } from "${normalizeChunkName(from)}";`;
   });
+  if (!isEntry) text = inlineChunkToExportList(text);
   text = text.replace(LOCAL_EXPORT_RE, (_m, type, names) => {
     let specs = parseSpecifiers(names);
     if (!isEntry)

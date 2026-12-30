@@ -847,6 +847,8 @@ describe('CI and release invariants (docs/security.md §6)', () => {
       auditBlocking: audit?.['continue-on-error'] === undefined,
       /** A skipped audit step would pass the required job unchecked. */
       auditIf: audit?.if,
+      /** A draft PR must not run the scan; the job-level `if` is the gate. */
+      scanIf: wf.jobs?.['dependency-scan']?.if,
       /** Nothing may mask its exit code (`|| true`, `; :`, `|| exit 0`, ...). */
       auditRun: lines(audit?.run),
     }).toEqual({
@@ -854,6 +856,8 @@ describe('CI and release invariants (docs/security.md §6)', () => {
       afterPrune: true,
       auditBlocking: true,
       auditIf: undefined,
+      scanIf:
+        "${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}",
       auditRun: ['npm audit --audit-level=high'],
     });
     const scanArgs = osv?.with?.['scan-args'];
@@ -1063,15 +1067,28 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     walk('.');
     /**
      * A script may build the URL on one line and read `.pathname` on a later
-     * one, so any `.pathname` read in a file that does both is flagged. This
-     * file quotes the pattern itself, so it is skipped.
+     * one, so any file that holds both `import.meta.url` and `pathname` is
+     * listed. This file quotes the patterns itself, so it is skipped.
      */
-    const reads = files.filter((f) => {
+    const both = files.filter((f) => {
       if (f === 'security.test.ts') return false;
       const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
-      return /new URL\(/.test(text) && /import\.meta\.url/.test(text);
+      return /import\.meta\.url/.test(text) && /\bpathname\b/.test(text);
     });
-    expect(offendingLines(reads, /\.pathname\b/)).toEqual([]);
+    expect(both).toEqual([]);
+  });
+
+  it('Dependabot ignores bare-host in the gradle entry', () => {
+    const dependabot = parseYaml(
+      fs.readFileSync(path.join(ROOT, '.github/dependabot.yml'), 'utf8'),
+    );
+    const gradle = dependabot.updates.find(
+      (u: { 'package-ecosystem': string }) =>
+        u['package-ecosystem'] === 'gradle',
+    );
+    expect(gradle?.ignore).toEqual([
+      { 'dependency-name': 'io.github.anderscan.ekrooh:bare-host' },
+    ]);
   });
 
   it('CODEOWNERS gates the trust boundaries', () => {
