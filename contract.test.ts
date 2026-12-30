@@ -267,6 +267,22 @@ describe('public API snapshot', () => {
     ).toBe(committed);
   });
 
+  it('a shared chunk that declares its exports in place snapshots like its export list', () => {
+    // Newer bundler output: `export declare` in place, no trailing list.
+    expect(chunkExportMap('export declare const Foo = 1;').get('Foo')).toBe(
+      'Foo',
+    );
+    const listForm = normalizeDeclaration(
+      'declare const Foo = 1;\nexport { Foo };',
+      { isEntry: false },
+    );
+    const inlineForm = normalizeDeclaration(
+      'export declare const Foo = 1;\nexport {};',
+      { isEntry: false },
+    );
+    expect(inlineForm).toBe(listForm);
+  });
+
   it('the snapshot normalizer ignores comments and chunk aliases, not types', () => {
     // Two builds of one surface: different hashes, minified aliases, docs.
     const chunkA = chunkExportMap('export { Foo as $, Bar as Q };');
