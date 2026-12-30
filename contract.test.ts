@@ -267,6 +267,20 @@ describe('public API snapshot', () => {
     ).toBe(committed);
   });
 
+  it('a chunk with inline exports maps each exported declaration to itself', () => {
+    // Newer bundlers write `export type X` in place of a trailing export list.
+    const chunk = chunkExportMap(
+      'export declare const V = 1;\nexport type X = {};\nexport interface Y {}\nexport declare class Z {}\nexport { W as $ };',
+    );
+    expect([...chunk.entries()]).toEqual([
+      ['$', 'W'],
+      ['V', 'V'],
+      ['X', 'X'],
+      ['Y', 'Y'],
+      ['Z', 'Z'],
+    ]);
+  });
+
   it('the snapshot normalizer ignores comments and chunk aliases, not types', () => {
     // Two builds of one surface: different hashes, minified aliases, docs.
     const chunkA = chunkExportMap('export { Foo as $, Bar as Q };');

@@ -118,14 +118,24 @@ function printSpecifiers(specs: Specifier[]): string {
 const IMPORT_RE =
   /import\s*(type\s*)?\{([^}]*)\}\s*from\s*(["'])(\.\/[^"']+)\3;?/g;
 const LOCAL_EXPORT_RE = /export\s*(type\s*)?\{([^}]*)\}(?!\s*from);?/g;
+/**
+ * A declaration exported inline (`export type Foo = …`, `export declare
+ * class Bar`). Newer bundlers emit shared chunks this way instead of a
+ * trailing `export { … }` list.
+ */
+const INLINE_EXPORT_RE =
+  /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:type|interface|class|const|let|var|function|enum)\s+([A-Za-z_$][\w$]*)/gm;
 
 /** A chunk's export map: exported (minified) name -> the declared name. */
 export function chunkExportMap(source: string): Map<string, string> {
   const map = new Map();
-  for (const m of stripComments(source).matchAll(LOCAL_EXPORT_RE)) {
-    for (const spec of parseSpecifiers(m[2]))
+  const text = stripComments(source);
+  for (const match of text.matchAll(LOCAL_EXPORT_RE)) {
+    for (const spec of parseSpecifiers(match[2]))
       map.set(spec.exported, spec.local);
   }
+  for (const match of text.matchAll(INLINE_EXPORT_RE))
+    map.set(match[1], match[1]);
   return map;
 }
 

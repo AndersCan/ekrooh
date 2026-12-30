@@ -3,13 +3,13 @@
 
 // ==== index-<chunk>.d.mts
 import { CapabilityDescriptor, CoreError, DispatchEnvelope, Either, ErrorCode, ErrorCodeOrString, InvokeEnvelope, MessageHeader, MessageTypeValue, PluginContext, PluginDispatchHeader, PluginInvokeRequestHeader, PluginInvokeResponseHeader, PluginManifest, RuntimeTarget, WireMessage } from "./types-<chunk>.mjs";
-declare function ok<T>(result: T): [null, T];
-declare function err(code: ErrorCodeOrString, message: string): [CoreError, null];
-declare function coerceErrorCode(code: string | undefined): ErrorCode;
-type Ok<T> = [null, T];
-type Err = [CoreError, null];
-type PluginResult<T> = Either<CoreError, T>;
-interface Platform {
+export declare function ok<T>(result: T): [null, T];
+export declare function err(code: ErrorCodeOrString, message: string): [CoreError, null];
+export declare function coerceErrorCode(code: string | undefined): ErrorCode;
+export type Ok<T> = [null, T];
+export type Err = [CoreError, null];
+export type PluginResult<T> = Either<CoreError, T>;
+export interface Platform {
 randomBytes(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer>;
 now(): number;
 }
@@ -19,18 +19,18 @@ requestId: string;
 }) | (PluginInvokeRequestHeader & {
 requestId: string;
 });
-type DispatchRequest = DistributiveOmit<PluginDispatchHeader, 'requestId'>;
-type InvokeRequest = DistributiveOmit<PluginInvokeRequestHeader, 'requestId'>;
-interface ProtocolMessenger {
+export type DispatchRequest = DistributiveOmit<PluginDispatchHeader, 'requestId'>;
+export type InvokeRequest = DistributiveOmit<PluginInvokeRequestHeader, 'requestId'>;
+export interface ProtocolMessenger {
 dispatch(request: DispatchRequest, payload?: Uint8Array | ArrayBuffer | string | null): string;
 invoke(request: InvokeRequest, payload?: Uint8Array | ArrayBuffer | string | null, timeoutMs?: number): Promise<MessageHeader>;
 handleIncoming(header: MessageHeader): void;
 }
-declare function createProtocolMessenger(send: (request: InternalDispatchRequest, payload?: Uint8Array | ArrayBuffer | string | null) => void, options?: {
+export declare function createProtocolMessenger(send: (request: InternalDispatchRequest, payload?: Uint8Array | ArrayBuffer | string | null) => void, options?: {
 platform?: Partial<Platform>;
 diagnostics?: boolean;
 }): ProtocolMessenger;
-interface PluginRegistry {
+export interface PluginRegistry {
 register(plugin: PluginManifest): void;
 resolve(pluginId: string, runtime: RuntimeTarget): PluginManifest['runtimes'][RuntimeTarget] | undefined;
 get(pluginId: string): PluginManifest | undefined;
@@ -41,14 +41,14 @@ events: string[];
 runtimes: RuntimeTarget[];
 }>;
 }
-declare function createPluginRegistry(): PluginRegistry;
-interface PluginRouter {
+export declare function createPluginRegistry(): PluginRegistry;
+export interface PluginRouter {
 route(header: MessageHeader, payload: Uint8Array,
 context?: {
 channel?: string;
 }): Promise<PluginInvokeResponseHeader | null>;
 }
-type PluginRouterOptions = {
+export type PluginRouterOptions = {
 delegateToHost?: (header: PluginInvokeRequestHeader, payload: Uint8Array, timeoutMs?: number) => Promise<PluginInvokeResponseHeader | null>;
 getHostCapabilities?: () => Promise<CapabilityDescriptor[]>;
 logger?: Pick<Console, 'warn' | 'error' | 'debug'>;
@@ -58,21 +58,21 @@ maxInflightPerPlugin?: number;
 serialPlugins?: readonly string[];
 hostCapabilitiesTtlMs?: number;
 };
-declare function createPluginRouter(registry: PluginRegistry, runtime: RuntimeTarget, options?: PluginRouterOptions): PluginRouter;
-interface PluginBus {
+export declare function createPluginRouter(registry: PluginRegistry, runtime: RuntimeTarget, options?: PluginRouterOptions): PluginRouter;
+export interface PluginBus {
 dispatch(envelope: DispatchEnvelope): string;
 invoke<TResult>(envelope: InvokeEnvelope<string, Record<string, unknown>, TResult>): Promise<Either<CoreError, TResult>>;
 }
-declare function createPluginBus(messenger: ProtocolMessenger): PluginBus;
-type Encoder = (str: string) => Uint8Array;
-type Decoder = (bytes: Uint8Array) => string;
-interface ProtocolOptions {
+export declare function createPluginBus(messenger: ProtocolMessenger): PluginBus;
+export type Encoder = (str: string) => Uint8Array;
+export type Decoder = (bytes: Uint8Array) => string;
+export interface ProtocolOptions {
 encode?: Encoder;
 decode?: Decoder;
 allowUnknownTypes?: boolean;
 maxFrameBytes?: number;
 }
-declare class MessageProtocol {
+export declare class MessageProtocol {
 private encodeStr;
 private decodeStr;
 private allowUnknownTypes;
@@ -81,7 +81,7 @@ constructor(options?: ProtocolOptions);
 encode(type: MessageTypeValue, header: MessageHeader, payload?: Uint8Array | ArrayBuffer | string | null): Uint8Array;
 decode(data: ArrayBuffer | Uint8Array): WireMessage;
 }
-interface EventSpec<TArgs extends Record<string, unknown> = Record<string, never>, TResult = unknown> {
+export interface EventSpec<TArgs extends Record<string, unknown> = Record<string, never>, TResult = unknown> {
 readonly pluginId: string;
 readonly name: string;
 readonly args: TArgs;
@@ -89,26 +89,26 @@ readonly result: TResult;
 readonly validate?: (args: unknown) => boolean;
 readonly hostTimeoutMs?: number;
 }
-type InvokeHandler<TArgs extends Record<string, unknown> = Record<string, never>, TResult = unknown> = (args: TArgs, context: PluginContext) => Either<CoreError, TResult> | Promise<Either<CoreError, TResult>>;
-type DispatchHandler<TArgs extends Record<string, unknown> = Record<string, never>> = (args: TArgs, context: PluginContext) => void | Promise<void>;
+export type InvokeHandler<TArgs extends Record<string, unknown> = Record<string, never>, TResult = unknown> = (args: TArgs, context: PluginContext) => Either<CoreError, TResult> | Promise<Either<CoreError, TResult>>;
+export type DispatchHandler<TArgs extends Record<string, unknown> = Record<string, never>> = (args: TArgs, context: PluginContext) => void | Promise<void>;
 type InvokeHandlers<TSpecs extends Record<string, EventSpec<any, any>>> = { [K in keyof TSpecs]?: InvokeHandler<TSpecs[K]['args'], TSpecs[K]['result']>; };
 type DispatchHandlers<TSpecs extends Record<string, EventSpec<any, any>>> = { [K in keyof TSpecs]?: DispatchHandler<TSpecs[K]['args']>; };
-declare function definePlugin<const TSpecs extends Record<string, EventSpec<any, any>>>(id: string, specs: TSpecs, options?: {
+export declare function definePlugin<const TSpecs extends Record<string, EventSpec<any, any>>>(id: string, specs: TSpecs, options?: {
 capabilities?: string[];
 invoke?: InvokeHandlers<TSpecs>;
 dispatch?: DispatchHandlers<TSpecs>;
 }): PluginManifest;
-declare function invokeEvent<TSpec extends EventSpec<any, any>>(spec: TSpec, args: TSpec['args'], payload?: Uint8Array | ArrayBuffer | string | null, timeoutMs?: number): InvokeEnvelope<TSpec['name'], TSpec['args'], TSpec['result']>;
-declare function dispatchEvent<TSpec extends EventSpec<any, any>>(spec: TSpec, args: TSpec['args'], payload?: Uint8Array | ArrayBuffer | string | null): DispatchEnvelope<TSpec['name'], TSpec['args']>;
-interface BareRuntimeContext {
+export declare function invokeEvent<TSpec extends EventSpec<any, any>>(spec: TSpec, args: TSpec['args'], payload?: Uint8Array | ArrayBuffer | string | null, timeoutMs?: number): InvokeEnvelope<TSpec['name'], TSpec['args'], TSpec['result']>;
+export declare function dispatchEvent<TSpec extends EventSpec<any, any>>(spec: TSpec, args: TSpec['args'], payload?: Uint8Array | ArrayBuffer | string | null): DispatchEnvelope<TSpec['name'], TSpec['args']>;
+export interface BareRuntimeContext {
 protocol: MessageProtocol;
 pluginRegistry: PluginRegistry;
 pluginRouter: PluginRouter;
 }
-declare function createBareRuntimeContext(plugins?: PluginManifest[], routerOptions?: PluginRouterOptions): BareRuntimeContext;
-type LogLevel = 'debug' | 'info' | 'warn' | 'error';
-type LogSource = 'backend' | 'web';
-interface LogEntry {
+export declare function createBareRuntimeContext(plugins?: PluginManifest[], routerOptions?: PluginRouterOptions): BareRuntimeContext;
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+export type LogSource = 'backend' | 'web';
+export interface LogEntry {
 seq: number;
 ts: number;
 level: LogLevel;
@@ -121,7 +121,7 @@ tail?: number;
 level?: LogLevel;
 source?: LogSource;
 }
-interface LogStore {
+export interface LogStore {
 readonly capacity: number;
 append(entry: Omit<LogEntry, 'seq'>): void;
 view(options?: LogViewOptions): LogEntry[];
@@ -144,8 +144,8 @@ type WebConsoleCapture = {
 flush(): void;
 restore(): void;
 };
-declare function installWebConsoleCapture(options?: WebConsoleCaptureOptions): WebConsoleCapture;
-export { BareRuntimeContext, Decoder, DispatchHandler, DispatchRequest, Encoder, Err, EventSpec, InvokeHandler, InvokeRequest, LogEntry, LogLevel, LogSource, LogStore, MessageProtocol, Ok, Platform, PluginBus, PluginRegistry, PluginResult, PluginRouter, PluginRouterOptions, ProtocolMessenger, ProtocolOptions, coerceErrorCode, createBareRuntimeContext, createPluginBus, createPluginRegistry, createPluginRouter, createProtocolMessenger, definePlugin, dispatchEvent, err, installWebConsoleCapture, invokeEvent, ok };
+export declare function installWebConsoleCapture(options?: WebConsoleCaptureOptions): WebConsoleCapture;
+export {  };
 
 // ==== index.d.mts
 import { CapabilityDescriptor, CoreError, CoreErrorWire, DispatchEnvelope, Either, ErrorCode, ErrorCodeOrString, HostCapabilitiesQueryHeader, HostCapabilitiesResponseHeader, HostInvokeRequestHeader, HostInvokeResponseHeader, InvokeEnvelope, MAX_FRAME_BYTES, MAX_HEADER_BYTES, MessageHeader, MessageType, MessageTypeValue, PluginContext, PluginDispatchHeader, PluginHeader, PluginInvokeRequestHeader, PluginInvokeResponseHeader, PluginManifest, PluginRuntimeAdapter, RuntimeTarget, VERSION, WireMessage } from "./types-<chunk>.mjs";
@@ -456,8 +456,8 @@ method?: string;
 headers: Record<string, string | string[] | number | undefined>;
 };
 type LoopbackConnectionHandler = (socket: WebSocketLike, request: LoopbackRequest) => void;
-declare function collectRequestBody(req: HTTPIncomingMessage, maxBytes?: number): Promise<string>;
-type LoopbackRouteHandler = (req: HTTPIncomingMessage, res: HTTPServerResponse) => void;
+export declare function collectRequestBody(req: HTTPIncomingMessage, maxBytes?: number): Promise<string>;
+export type LoopbackRouteHandler = (req: HTTPIncomingMessage, res: HTTPServerResponse) => void;
 interface LoopbackServerOptions {
 host?: string;
 port?: number;
@@ -471,7 +471,7 @@ wsMaxQueuedBytes?: number;
 foldPathCase?: boolean;
 bootstrapTtlMs?: number;
 }
-interface LoopbackServer {
+export interface LoopbackServer {
 origin(): Promise<string>;
 url(path: string): Promise<string>;
 token(): string;
@@ -493,8 +493,8 @@ registerRoute(method: string, path: string, handler: LoopbackRouteHandler): void
 push(frame: Uint8Array): boolean;
 close(cb?: (err?: Error | null) => void): void;
 }
-declare function createLoopbackServer(options?: LoopbackServerOptions): LoopbackServer;
-export { LoopbackRouteHandler, LoopbackServer, collectRequestBody, createLoopbackServer };
+export declare function createLoopbackServer(options?: LoopbackServerOptions): LoopbackServer;
+export {  };
 
 // ==== sync.d.mts
 import { CoreError, Either } from "./types-<chunk>.mjs";
@@ -553,12 +553,12 @@ export declare function createMockTransport(): MessageTransport;
 export type { MessageTransport };
 
 // ==== types-<chunk>.d.mts
-declare const VERSION = 1;
-declare const MessageType: {
+export declare const VERSION = 1;
+export declare const MessageType: {
 readonly ENVELOPE: 1;
 };
-type MessageTypeValue = (typeof MessageType)[keyof typeof MessageType];
-declare const ErrorCode: {
+export type MessageTypeValue = (typeof MessageType)[keyof typeof MessageType];
+export declare const ErrorCode: {
 readonly UNSUPPORTED_CAPABILITY: 'UNSUPPORTED_CAPABILITY';
 readonly UNSUPPORTED_EVENT: 'UNSUPPORTED_EVENT';
 readonly HOST_ERROR: 'HOST_ERROR';
@@ -569,10 +569,10 @@ readonly FRAME_TOO_LARGE: 'FRAME_TOO_LARGE';
 readonly FRAME_INVALID: 'FRAME_INVALID';
 readonly TIMEOUT: 'TIMEOUT';
 };
-type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
-declare const MAX_HEADER_BYTES = 65535;
-declare const MAX_FRAME_BYTES: number;
-interface WireMessage {
+export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+export declare const MAX_HEADER_BYTES = 65535;
+export declare const MAX_FRAME_BYTES: number;
+export interface WireMessage {
 type: MessageTypeValue;
 header: MessageHeader;
 payload: Uint8Array;
@@ -581,25 +581,25 @@ type HeaderBase = {
 type: string;
 requestId?: string;
 };
-type ErrorCodeOrString = ErrorCode | (string & {});
-declare class CoreError extends Error {
+export type ErrorCodeOrString = ErrorCode | (string & {});
+export declare class CoreError extends Error {
 code: ErrorCodeOrString;
 constructor(code: ErrorCodeOrString, message: string);
 }
-type CoreErrorWire = {
+export type CoreErrorWire = {
 code: string;
 message: string;
 };
-type RuntimeTarget = 'web' | 'android' | 'ios' | 'bare';
-type Either<E, A> = [E, null] | [null, A];
-type DispatchEnvelope<TEvent extends string = string, TArgs extends Record<string, unknown> = Record<string, unknown>> = {
+export type RuntimeTarget = 'web' | 'android' | 'ios' | 'bare';
+export type Either<E, A> = [E, null] | [null, A];
+export type DispatchEnvelope<TEvent extends string = string, TArgs extends Record<string, unknown> = Record<string, unknown>> = {
 kind: 'dispatch';
 pluginId: string;
 event: TEvent;
 args: TArgs;
 payload?: Uint8Array | ArrayBuffer | string | null;
 };
-type InvokeEnvelope<TEvent extends string = string, TArgs extends Record<string, unknown> = Record<string, unknown>, TResult = unknown> = {
+export type InvokeEnvelope<TEvent extends string = string, TArgs extends Record<string, unknown> = Record<string, unknown>, TResult = unknown> = {
 kind: 'invoke';
 pluginId: string;
 event: TEvent;
@@ -608,44 +608,44 @@ payload?: Uint8Array | ArrayBuffer | string | null;
 timeoutMs?: number;
 __result?: TResult;
 };
-type PluginInvokeRequestHeader = HeaderBase & {
+export type PluginInvokeRequestHeader = HeaderBase & {
 type: 'INVOKE_REQUEST';
 pluginId: string;
 event: string;
 args?: Record<string, unknown>;
 };
-type PluginInvokeResponseHeader = HeaderBase & {
+export type PluginInvokeResponseHeader = HeaderBase & {
 type: 'INVOKE_RESPONSE';
 pluginId: string;
 event: string;
 result?: unknown;
 error?: CoreErrorWire;
 };
-type PluginDispatchHeader = HeaderBase & {
+export type PluginDispatchHeader = HeaderBase & {
 type: 'DISPATCH';
 pluginId: string;
 event: string;
 args?: Record<string, unknown>;
 };
-type PluginHeader = PluginInvokeRequestHeader | PluginInvokeResponseHeader | PluginDispatchHeader;
-type HostCapabilitiesQueryHeader = {
+export type PluginHeader = PluginInvokeRequestHeader | PluginInvokeResponseHeader | PluginDispatchHeader;
+export type HostCapabilitiesQueryHeader = {
 type: 'HOST_CAPABILITIES_QUERY';
 requestId: string;
 };
-type HostCapabilitiesResponseHeader = {
+export type HostCapabilitiesResponseHeader = {
 type: 'HOST_CAPABILITIES_RESPONSE';
 requestId: string;
 capabilities: CapabilityDescriptor[];
 error?: CoreErrorWire;
 };
-type HostInvokeRequestHeader = {
+export type HostInvokeRequestHeader = {
 type: 'HOST_INVOKE_REQUEST';
 requestId: string;
 pluginId: string;
 event: string;
 args?: Record<string, unknown>;
 };
-type HostInvokeResponseHeader = {
+export type HostInvokeResponseHeader = {
 type: 'HOST_INVOKE_RESPONSE';
 requestId: string;
 pluginId: string;
@@ -653,25 +653,25 @@ event: string;
 result?: unknown;
 error?: CoreErrorWire;
 };
-type CapabilityDescriptor = {
+export type CapabilityDescriptor = {
 pluginId: string;
 capabilities: string[];
 events: string[];
 runtimes: RuntimeTarget[];
 };
-type MessageHeader = PluginHeader | HostCapabilitiesQueryHeader | HostCapabilitiesResponseHeader | HostInvokeRequestHeader | HostInvokeResponseHeader;
-interface PluginContext {
+export type MessageHeader = PluginHeader | HostCapabilitiesQueryHeader | HostCapabilitiesResponseHeader | HostInvokeRequestHeader | HostInvokeResponseHeader;
+export interface PluginContext {
 runtime: RuntimeTarget;
 payload: Uint8Array;
 sender?: {
 pluginId: string;
 };
 }
-interface PluginRuntimeAdapter {
+export interface PluginRuntimeAdapter {
 dispatch?: (event: string, args: Record<string, unknown> | undefined, context: PluginContext) => void | Promise<void>;
 invoke?: (event: string, args: Record<string, unknown> | undefined, context: PluginContext) => Either<CoreError, unknown> | Promise<Either<CoreError, unknown>>;
 }
-interface PluginManifest {
+export interface PluginManifest {
 id: string;
 version?: string;
 capabilities?: string[];
@@ -679,4 +679,4 @@ events?: string[];
 hostTimeoutsMs?: Readonly<Record<string, number>>;
 runtimes: Partial<Record<RuntimeTarget, PluginRuntimeAdapter>>;
 }
-export { CapabilityDescriptor, CoreError, CoreErrorWire, DispatchEnvelope, Either, ErrorCode, ErrorCodeOrString, HostCapabilitiesQueryHeader, HostCapabilitiesResponseHeader, HostInvokeRequestHeader, HostInvokeResponseHeader, InvokeEnvelope, MAX_FRAME_BYTES, MAX_HEADER_BYTES, MessageHeader, MessageType, MessageTypeValue, PluginContext, PluginDispatchHeader, PluginHeader, PluginInvokeRequestHeader, PluginInvokeResponseHeader, PluginManifest, PluginRuntimeAdapter, RuntimeTarget, VERSION, WireMessage };
+export {  };
