@@ -1270,15 +1270,12 @@ describe('createWebSocketTransport stale-socket guards (adv-E-3)', () => {
     const dead = lastSocket();
     dead.open();
     dead.readyState = FakeWebSocket.CLOSED;
-    transport.send(
-      MessageType.ENVELOPE,
-      {
-        type: 'INVOKE_REQUEST',
-        pluginId: 'core.health',
-        event: 'health.ping',
-        requestId: 'q',
-      },
-    );
+    transport.send(MessageType.ENVELOPE, {
+      type: 'INVOKE_REQUEST',
+      pluginId: 'core.health',
+      event: 'health.ping',
+      requestId: 'q',
+    });
     transport.reconnect?.();
     expect(replies).toEqual([]);
     await vi.advanceTimersByTimeAsync(0);
