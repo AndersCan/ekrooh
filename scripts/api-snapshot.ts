@@ -125,7 +125,7 @@ const LOCAL_EXPORT_RE = /export\s*(type\s*)?\{([^}]*)\}(?!\s*from);?/g;
 const INLINE_EXPORT_RE =
   /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:const\s+enum|enum|type|interface|const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/gm;
 const INLINE_EXPORT_KEYWORD_RE =
-  /^export\s+(?=(?:declare\s+)?(?:abstract\s+)?(?:const\s+enum|enum|type|interface|const|let|var|function|class)\b)/gm;
+  /^export\s+(?=(?:declare\s+)?(?:abstract\s+)?(?:const\s+enum|enum|type(?!\s*\{)|interface|const|let|var|function|class)\b)/gm;
 
 /** A chunk's export map: exported (minified) name -> the declared name. */
 export function chunkExportMap(source: string): Map<string, string> {

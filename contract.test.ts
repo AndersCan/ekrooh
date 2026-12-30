@@ -283,6 +283,32 @@ describe('public API snapshot', () => {
     expect(inlineForm).toBe(listForm);
   });
 
+  it('a name declared twice in a shared chunk is listed once', () => {
+    const inlineForm = normalizeDeclaration(
+      'export declare const X = 1;\nexport declare type X = number;',
+      { isEntry: false },
+    );
+    expect(inlineForm).toBe(
+      'declare const X = 1;\ndeclare type X = number;\nexport { X };',
+    );
+  });
+
+  it('an entry file keeps its inline declarations as written', () => {
+    expect(
+      normalizeDeclaration('export declare const Foo = 1;', { isEntry: true }),
+    ).toBe('export declare const Foo = 1;');
+  });
+
+  it('a shared chunk mixing inline declarations and a type export list keeps both', () => {
+    const mixed = normalizeDeclaration(
+      'declare type B = string;\nexport declare const A = 1;\nexport type { B };',
+      { isEntry: false },
+    );
+    expect(mixed).toBe(
+      'declare type B = string;\ndeclare const A = 1;\nexport type { B };\nexport { A };',
+    );
+  });
+
   it('the snapshot normalizer ignores comments and chunk aliases, not types', () => {
     // Two builds of one surface: different hashes, minified aliases, docs.
     const chunkA = chunkExportMap('export { Foo as $, Bar as Q };');
