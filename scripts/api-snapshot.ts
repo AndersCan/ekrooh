@@ -118,15 +118,36 @@ function printSpecifiers(specs: Specifier[]): string {
 const IMPORT_RE =
   /import\s*(type\s*)?\{([^}]*)\}\s*from\s*(["'])(\.\/[^"']+)\3;?/g;
 const LOCAL_EXPORT_RE = /export\s*(type\s*)?\{([^}]*)\}(?!\s*from);?/g;
+const INLINE_EXPORT_RE =
+  /export\s+(?:declare\s+)?(?:abstract\s+)?(?:type|interface|class|const|let|var|function|enum)\s+([A-Za-z_$][\w$]*)/g;
+/** The `export` keyword on a declaration written in place (no export list). */
+const INLINE_EXPORT_KEYWORD_RE =
+  /^(\s*)export\s+(?=(?:declare|abstract|type|interface|class|const|let|var|function|enum)\b)/gm;
 
 /** A chunk's export map: exported (minified) name -> the declared name. */
 export function chunkExportMap(source: string): Map<string, string> {
   const map = new Map();
-  for (const m of stripComments(source).matchAll(LOCAL_EXPORT_RE)) {
-    for (const spec of parseSpecifiers(m[2]))
+  const text = stripComments(source);
+  for (const match of text.matchAll(LOCAL_EXPORT_RE)) {
+    for (const spec of parseSpecifiers(match[2])) {
       map.set(spec.exported, spec.local);
+    }
+  }
+  for (const name of inlineExportNames(text)) {
+    map.set(name, name);
   }
   return map;
+}
+
+/**
+ * Newer bundlers emit declarations exported in place (`export type X = ...`)
+ * rather than through an export list; they bind under their own name.
+ */
+function inlineExportNames(source: string): string[] {
+  const names = new Set(
+    [...source.matchAll(INLINE_EXPORT_RE)].map((match) => match[1]),
+  );
+  return [...names];
 }
 
 interface NormalizeDeclarationOptions {
@@ -155,6 +176,14 @@ export function normalizeDeclaration(
   const chunkExports: Map<string, Map<string, string>> = options.chunkExports ??
   new Map();
   let text = stripComments(source);
+  // A chunk's in-place exports are listed where its export list used to be.
+  const inlineSpecs: Specifier[] = isEntry
+    ? []
+    : inlineExportNames(text).map((name) => ({
+        type: '',
+        local: name,
+        exported: name,
+      }));
   text = text.replace(IMPORT_RE, (_m, type, names, _q, from) => {
     const exportsOf = chunkExports.get(from);
     const specs = parseSpecifiers(names).map((spec) => {
@@ -170,11 +199,14 @@ export function normalizeDeclaration(
     return `import ${type ?? ''}{ ${printSpecifiers(specs)} } from "${normalizeChunkName(from)}";`;
   });
   text = text.replace(LOCAL_EXPORT_RE, (_m, type, names) => {
-    let specs = parseSpecifiers(names);
+    let specs = [...parseSpecifiers(names), ...inlineSpecs];
     if (!isEntry)
       specs = specs.map((spec) => ({ ...spec, exported: spec.local }));
     return `export ${type ?? ''}{ ${printSpecifiers(specs)} };`;
   });
+  if (!isEntry) {
+    text = text.replace(INLINE_EXPORT_KEYWORD_RE, '$1');
+  }
   return text
     .split('\n')
     .map((line) => line.trim())

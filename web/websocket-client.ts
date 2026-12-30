@@ -215,6 +215,9 @@ export function createWebSocketTransport(
   let loggedIn = false;
   let started = false;
   let closed = false;
+  /** Set while `onForeground` closes a dead socket: the backoff that follows
+   * must not fail queued requests, since a wake retries now. */
+  let waking = false;
   /** Human-readable reason when the give-up was caused by the `/login`
    * exchange. The surfaced transport error is the only telemetry CI gets
    * from an on-device WebView, so it must say which path fired instead of
@@ -398,7 +401,8 @@ export function createWebSocketTransport(
     } else if (state === 'backoff' && machine.isDegraded()) {
       // The outage outlived the quick-retry window: stop holding requests for a
       // reconnect that may be far off. Retrying continues in the background.
-      failQueuedMessages(reconnectingMessage);
+      // Not during a wake: that retry runs now.
+      if (!waking) failQueuedMessages(reconnectingMessage);
     }
   });
 
@@ -412,7 +416,9 @@ export function createWebSocketTransport(
       socket.readyState !== WebSocket.OPEN
     ) {
       dropSocket(SOCKET_LOST_MESSAGE);
+      waking = true;
       machine.sendClose();
+      waking = false;
     }
     machine.sendWake();
   }
