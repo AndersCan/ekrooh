@@ -52,8 +52,8 @@ jobs:
 
       - name: diff
         id: diff
-        # Android and iOS test only the published package: skip them when a pull
-        # request leaves the starter alone. The web job also installs this PR's
+        # Android tests only the published package: skip it when a pull request leaves
+        # the starter alone. The web job also installs this PR's
         # @ekrooh/bare, so it skips only when neither the starter nor the package
         # changed. Any git error falls through to true.
         run: |

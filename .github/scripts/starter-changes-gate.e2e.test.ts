@@ -322,16 +322,16 @@ function unquote(entry: string): string {
 }
 
 /**
- * The pathspecs the gate passes after `git diff --quiet HEAD^1 HEAD --`, one per
- * gate line (starter, then web). A push path must be covered by either one.
- * @returns {string[]}
+ * The pathspecs one gate line passes after `git diff --quiet HEAD^1 HEAD --`, one
+ * array per line (starter, then web).
+ * @returns {string[][]}
  */
-function gatePathspec(): string[] {
+function gateLines(): string[][] {
   const lines = gateScript()
     .split('\n')
     .filter((text) => text.includes('git diff --quiet'));
-  assert.ok(lines.length > 0, 'the gate has no git diff line');
-  return lines.flatMap((line) => {
+  assert.ok(lines.length >= 2, 'the gate needs a starter and a web git diff line');
+  return lines.map((line) => {
     const tail = line.slice(line.indexOf(' -- ') + 4).replace(/;.*$/, '');
     return tail.trim().split(/\s+/).map(unquote);
   });
@@ -370,12 +370,27 @@ function isCoveredByGate(
   return entry.endsWith('/**') && options.pathspec.includes(entry.slice(0, -3));
 }
 
-test('every paths: entry of the push trigger is covered by the gate pathspec', () => {
-  const pathspec = gatePathspec();
+/**
+ * Push paths that only the web job uses. The starter gate line leaves them out on
+ * purpose: a change to them skips the Android and iOS jobs, not the web job.
+ */
+const WEB_ONLY_PUSH_PATHS = ['scripts/playwright-local-browsers.ts'];
+
+test('every paths: entry of the push trigger is covered by the starter gate pathspec', () => {
+  const [starter] = gateLines();
   const missing = triggerPathEntries('push').filter(
-    (entry) => !isCoveredByGate(entry, { pathspec }),
+    (entry) =>
+      !WEB_ONLY_PUSH_PATHS.includes(entry) &&
+      !isCoveredByGate(entry, { pathspec: starter }),
   );
-  assert.deepEqual(missing, [], 'paths missing from the gate pathspec');
+  assert.deepEqual(missing, [], 'paths missing from the starter gate pathspec');
+});
+
+test('the web gate line tests the web-only push paths', () => {
+  const [, web] = gateLines();
+  for (const entry of WEB_ONLY_PUSH_PATHS) {
+    assert.ok(web.includes(entry), `${entry} is not in the web gate line`);
+  }
 });
 
 /** The ios job has no changes gate: its own draft and label rules decide. */
