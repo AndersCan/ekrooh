@@ -112,6 +112,11 @@ final class IOSAppUITests: XCTestCase {
     return element.waitForExistence(timeout: 20)
   }
 
+  /// Every line examples/web/main.web.ts puts in `$lastResult`. A button's own
+  /// label ("Storage permission") does not match.
+  private static let resultPattern =
+    "(PING|PAYLOAD|ROUNDTRIP|Storage permission|Media pick|Media capture)( ok| failed|:).*"
+
   /// The reference app renders the most recent invoke outcome in a
   /// <p class="text-sm text-gray-700">. Capture that text so a failed wait
   /// names the actual result the harness observed, not only the bare
@@ -119,7 +124,7 @@ final class IOSAppUITests: XCTestCase {
   /// iOS test runner, so the on-screen result is the only CI telemetry a
   /// WebView test exposes.
   private func resultText(_ app: XCUIApplication) -> String {
-    let predicate = NSPredicate(format: "label MATCHES %@", ".*(ok:|failed:).*")
+    let predicate = NSPredicate(format: "label MATCHES %@", Self.resultPattern)
     let match = app.staticTexts.matching(predicate).firstMatch
     return match.exists ? match.label : "<no result rendered>"
   }
