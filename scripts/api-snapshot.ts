@@ -115,29 +115,115 @@ function printSpecifiers(specs: Specifier[]): string {
     .join(', ');
 }
 
+function printNames(names: string[]): string {
+  return printSpecifiers(
+    names.map((name) => ({ type: '', local: name, exported: name })),
+  );
+}
+
 const IMPORT_RE =
   /import\s*(type\s*)?\{([^}]*)\}\s*from\s*(["'])(\.\/[^"']+)\3;?/g;
 const LOCAL_EXPORT_RE = /export\s*(type\s*)?\{([^}]*)\}(?!\s*from);?/g;
 /**
  * Newer bundler output declares shared-chunk exports in place
  * (`export declare const X`, `export type X = ...`) with no export list.
+ * Matched on `topLevelText`, so a namespace member never matches.
  */
 const INLINE_EXPORT_RE =
-  /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:const\s+enum|enum|type|interface|const|let|var|function|class|namespace|module)\s+([A-Za-z_$][\w$]*)/gm;
-const INLINE_EXPORT_KEYWORD_RE =
-  /^export\s+(?=(?:declare\s+)?(?:abstract\s+)?(?:const\s+enum|enum|type(?!\s*\{)|interface|const|let|var|function|class|namespace|module)\b)/gm;
+  /(?<![\w$.])export\s+(?=(?:declare\s+)?(?:abstract\s+)?(const\s+enum|enum|type|interface|const|let|var|function|class|namespace|module)\s+([A-Za-z_$][\w$]*))/g;
+/** Where a `const`/`let`/`var` statement ends: `;`, or a line starting the next statement. */
+const STATEMENT_END_RE =
+  /;|\n\s*(?:export|import|declare|abstract|const|enum|type|interface|let|var|function|class|namespace|module)\b/;
+const CLOSERS: Record<string, string> = {
+  '{': '}',
+  '(': ')',
+  '[': ']',
+  '<': '>',
+};
+
+/**
+ * `text` (comments already dropped) with everything inside brackets and string
+ * literals replaced by spaces. Offsets stay the same, so a match here points at
+ * the same place in `text`.
+ */
+function topLevelText(text: string): string {
+  const open: string[] = [];
+  let quote = '';
+  let out = '';
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (quote !== '') {
+      out += ' ';
+      if (char === '\\') {
+        out += ' ';
+        index++;
+      } else if (char === quote) {
+        quote = '';
+      }
+      continue;
+    }
+    /**
+     * The `>` of an arrow (`=>`) closes nothing, and a `<` left open by a shift
+     * (`1 << 2`) ends with the bracket around it.
+     */
+    const isArrow = char === '>' && text[index - 1] === '=';
+    const closes =
+      char === '>'
+        ? !isArrow && open.at(-1) === '>'
+        : '})]'.includes(char) && open.includes(char);
+    if (closes) open.length = open.lastIndexOf(char);
+    out += open.length === 0 && !`'"\``.includes(char) ? char : ' ';
+    if (char in CLOSERS) open.push(CLOSERS[char]);
+    else if (`'"\``.includes(char)) quote = char;
+  }
+  return out;
+}
+
+interface InlineExport {
+  /** Offsets of the `export ` keyword. */
+  start: number;
+  end: number;
+  names: string[];
+}
+
+/** The top-level `export declare ...` statements, with every name each declares. */
+function inlineExports(text: string): InlineExport[] {
+  const topLevel = topLevelText(text);
+  return [...topLevel.matchAll(INLINE_EXPORT_RE)].map((match) => {
+    const [keyword, kind, name] = match;
+    const start = match.index;
+    const end = start + keyword.length;
+    if (!['const', 'let', 'var'].includes(kind)) {
+      return { start, end, names: [name] };
+    }
+    const rest = topLevel.slice(topLevel.indexOf(kind, end) + kind.length);
+    const [declarators] = rest.split(STATEMENT_END_RE, 1);
+    const names = declarators
+      .split(',')
+      .flatMap((part) => /^\s*([A-Za-z_$][\w$]*)/.exec(part)?.[1] ?? []);
+    return { start, end, names };
+  });
+}
+
+/** The top-level `export { ... }` lists. A list inside a namespace is that namespace's own. */
+function exportLists(text: string): RegExpExecArray[] {
+  const topLevel = topLevelText(text);
+  return [...text.matchAll(LOCAL_EXPORT_RE)].filter(
+    (match) => topLevel[match.index] === 'e',
+  );
+}
 
 /** A chunk's export map: exported (minified) name -> the declared name. */
 export function chunkExportMap(source: string): Map<string, string> {
   const map = new Map();
   const text = stripComments(source);
-  for (const match of text.matchAll(LOCAL_EXPORT_RE)) {
+  for (const match of exportLists(text)) {
     for (const spec of parseSpecifiers(match[2])) {
       map.set(spec.exported, spec.local);
     }
   }
-  for (const match of text.matchAll(INLINE_EXPORT_RE)) {
-    map.set(match[1], match[1]);
+  for (const name of inlineExports(text).flatMap(({ names }) => names)) {
+    map.set(name, name);
   }
   return map;
 }
@@ -150,24 +236,42 @@ interface NormalizeDeclarationOptions {
 }
 
 /**
- * A shared chunk that declares its exports in place (`export declare ...`)
- * is rewritten to the export-list form: the inline keyword is dropped and one
- * trailing `export { ... }` lists the names, so the snapshot does not depend
- * on which bundler style emitted the chunk.
+ * A shared chunk's exports as one trailing `export type { ... }` and one
+ * `export { ... }`, each name once: in-place exports (`export declare ...`)
+ * lose the keyword, and minified aliases are dropped. So the snapshot does not
+ * depend on which bundler style emitted the chunk. A name exported both as a
+ * type and as a value is listed as a value.
  */
-function inlineChunkToExportList(text: string): string {
-  // A name declared twice (`const X` beside `type X`) is listed once.
-  const names = new Set(
-    [...text.matchAll(INLINE_EXPORT_RE)].map((match) => match[1]),
-  );
-  if (names.size === 0) return text;
-  const body = text
-    .replace(INLINE_EXPORT_KEYWORD_RE, '')
-    .replace(/^export\s*\{\s*\};?\s*$/gm, '');
-  const list = printSpecifiers(
-    [...names].map((name) => ({ type: '', local: name, exported: name })),
-  );
-  return `${body}\nexport { ${list} };`;
+function gatherChunkExports(text: string): string {
+  const inline = inlineExports(text);
+  const lists = exportLists(text);
+  const values = new Set(inline.flatMap(({ names }) => names));
+  const types = new Set<string>();
+  for (const [, typeOnly, names] of lists) {
+    for (const { type, local } of parseSpecifiers(names)) {
+      (typeOnly || type ? types : values).add(local);
+    }
+  }
+  const cuts = [
+    ...inline,
+    ...lists.map((match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+    })),
+  ].sort((left, right) => left.start - right.start);
+  let body = '';
+  let from = 0;
+  for (const { start, end } of cuts) {
+    body += text.slice(from, start);
+    from = end;
+  }
+  body += text.slice(from);
+  const typeNames = [...types].filter((name) => !values.has(name));
+  const typeList = printNames(typeNames);
+  const valueList = printNames([...values]);
+  if (typeList !== '') body += `\nexport type { ${typeList} };`;
+  if (valueList !== '') body += `\nexport { ${valueList} };`;
+  return body;
 }
 
 /**
@@ -203,13 +307,14 @@ export function normalizeDeclaration(
     });
     return `import ${type ?? ''}{ ${printSpecifiers(specs)} } from "${normalizeChunkName(from)}";`;
   });
-  if (!isEntry) text = inlineChunkToExportList(text);
-  text = text.replace(LOCAL_EXPORT_RE, (_m, type, names) => {
-    let specs = parseSpecifiers(names);
-    if (!isEntry)
-      specs = specs.map((spec) => ({ ...spec, exported: spec.local }));
-    return `export ${type ?? ''}{ ${printSpecifiers(specs)} };`;
-  });
+  if (isEntry) {
+    text = text.replace(LOCAL_EXPORT_RE, (_m, type = '', names) => {
+      const list = printSpecifiers(parseSpecifiers(names));
+      return `export ${type}{ ${list} };`;
+    });
+  } else {
+    text = gatherChunkExports(text);
+  }
   return text
     .split('\n')
     .map((line) => line.trim())
