@@ -301,17 +301,6 @@ test('a pull request that changes a workspace package.json runs the starter jobs
   }
 });
 
-test('the push trigger lists the workspace manifests', () => {
-  const section = triggerSection('push');
-  for (const entry of [
-    'examples/web/package.json',
-    'examples/consumer-basic/package.json',
-    "'apps/*/package.json'",
-  ]) {
-    assert.ok(section.split('\n').includes(`      - ${entry}`), entry);
-  }
-});
-
 /**
  * Strips the YAML/shell quotes around one path.
  * @param {string} entry
@@ -387,6 +376,15 @@ test('every paths: entry of the push trigger is covered by the starter gate path
       !isCoveredByGate(entry, { pathspec: starter }),
   );
   assert.deepEqual(missing, [], 'paths missing from the starter gate pathspec');
+});
+
+test('every starter gate path starts the workflow on a push to main', () => {
+  const [starter] = gateLines();
+  const entries = triggerPathEntries('push');
+  const missing = starter.filter(
+    (entry) => !entries.includes(entry) && !entries.includes(`${entry}/**`),
+  );
+  assert.deepEqual(missing, [], 'gate paths missing from the push trigger');
 });
 
 test('the web gate line tests the web-only push paths', () => {
