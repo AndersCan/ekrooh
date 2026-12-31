@@ -233,6 +233,13 @@ test('the push trigger lists e2e/package.json', () => {
   assert.match(triggerPaths('push'), /^ {6}- e2e\/package\.json$/m);
 });
 
+test('the push trigger lists the Playwright install script', () => {
+  assert.match(
+    triggerPaths('push'),
+    /^ {6}- scripts\/playwright-local-browsers\.ts$/m,
+  );
+});
+
 test('the pull_request trigger has no paths filter, so every pull request starts the workflow', () => {
   assert.doesNotMatch(triggerSection('pull_request'), /^ {4}paths:/m);
 });
@@ -315,16 +322,19 @@ function unquote(entry: string): string {
 }
 
 /**
- * The pathspec the gate passes after `git diff --quiet HEAD^1 HEAD --`.
+ * The pathspecs the gate passes after `git diff --quiet HEAD^1 HEAD --`, one per
+ * gate line (starter, then web). A push path must be covered by either one.
  * @returns {string[]}
  */
 function gatePathspec(): string[] {
-  const line = gateScript()
+  const lines = gateScript()
     .split('\n')
-    .find((text) => text.includes('git diff --quiet'));
-  assert.ok(line, 'the gate has no git diff line');
-  const tail = line.slice(line.indexOf(' -- ') + 4).replace(/;.*$/, '');
-  return tail.trim().split(/\s+/).map(unquote);
+    .filter((text) => text.includes('git diff --quiet'));
+  assert.ok(lines.length > 0, 'the gate has no git diff line');
+  return lines.flatMap((line) => {
+    const tail = line.slice(line.indexOf(' -- ') + 4).replace(/;.*$/, '');
+    return tail.trim().split(/\s+/).map(unquote);
+  });
 }
 
 /**
