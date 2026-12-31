@@ -357,6 +357,20 @@ describe('public API snapshot', () => {
     }
   });
 
+  it('a generic type with an arrow, and a string with an escaped quote, hide no later name', () => {
+    // The `>` of `=>` closes no generic; the `\"` does not end the string.
+    expect(
+      normalizeDeclaration('export declare const A: Foo<() => void, number>;', {
+        isEntry: false,
+      }),
+    ).toBe('declare const A: Foo<() => void, number>;\nexport { A };');
+    expect(
+      normalizeDeclaration('export declare const A: "a\\"b, C";', {
+        isEntry: false,
+      }),
+    ).toBe('declare const A: "a\\"b, C";\nexport { A };');
+  });
+
   it('an entry can import every name of a multi-name declaration, and no namespace member', () => {
     const map = chunkExportMap(
       'export declare const A: number, B: string;\nexport declare namespace NS {\nexport const a: 1;\nexport { a as b };\n}',
