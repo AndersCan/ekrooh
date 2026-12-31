@@ -381,6 +381,17 @@ jobs:
       - name: iOS XCTest + UI test on the simulator
         run: npm run test:ios
 
+      - name: Upload the iOS result bundle on failure
+        # Diagnosis only: keeps the xcresult (launch logs, attachments) of a
+        # failed run. The bundle is absent if xcodebuild never started.
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-xcresult
+          path: examples/ios-app/build/xcresult/ios-test.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
   desktop:
     name: desktop (macOS app smoke)
     needs: changes
