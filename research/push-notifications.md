@@ -31,7 +31,9 @@ One phone cannot push to another. Each push goes through Apple (APNs) or Google
 2. **Wake address.** The phone encrypts `{platform, token, expiry}` with the
    gateway's public key and shares the result with the group. The gateway can open
    it, so it needs no user database. Peers never see the raw token. Make a new
-   address per group, so groups cannot be linked, and renew it when the app opens.
+   address per group, so people in two groups cannot tell from the address that it
+   is the same phone, and renew it when the app opens. The gateway still can: each
+   address opens to the same token.
 3. **Ask.** The asking phone picks a holder and posts that wake address to the gateway.
 4. **Push.** The gateway checks the expiry, applies a rate limit per address, and
    calls APNs or FCM. The text is fixed and generic: "Someone in an album is asking
