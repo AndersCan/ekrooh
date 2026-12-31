@@ -233,6 +233,11 @@ test('the push trigger lists e2e/package.json', () => {
   assert.match(triggerPaths('push'), /^ {6}- e2e\/package\.json$/m);
 });
 
+test('the push trigger lists the root package.json and package-lock.json', () => {
+  assert.match(triggerPaths('push'), /^ {6}- package\.json$/m);
+  assert.match(triggerPaths('push'), /^ {6}- package-lock\.json$/m);
+});
+
 test('the push trigger lists the Playwright install script', () => {
   assert.match(
     triggerPaths('push'),
