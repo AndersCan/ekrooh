@@ -18,3 +18,18 @@ it('the iOS UI test recognises every result line the page shows, and no button l
   expect(lines.filter((line) => !isResult.test(line))).toEqual([]);
   expect(isResult.test('Storage permission')).toBe(false);
 });
+
+it('the iOS UI test matches result text with the named pattern, not a hand-written one', () => {
+  const swift = read('../ios-app/UITests/IOSAppUITests.swift');
+  expect({
+    predicate: swift
+      .slice(swift.indexOf('func resultText'))
+      .split('\n')[1]
+      ?.trim(),
+    handWrittenPattern: swift.includes('.*(ok:|failed:).*'),
+  }).toEqual({
+    predicate:
+      'let predicate = NSPredicate(format: "label MATCHES %@", Self.resultPattern)',
+    handWrittenPattern: false,
+  });
+});
