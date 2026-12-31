@@ -85,7 +85,6 @@ Defaults that keep a release build small:
   frameworks embedded in the app (BareKit, addons). Add a last build phase that
   runs `strip -x -S` on them, then sign again. `-Osize` only changes the small
   Swift part.
-- **Worklet:** minify the packed bundle.
 
 One measurement, not a promise: Justus, computed from a release AAB, installs at
 80.8 MB on arm64 instead of 104.2 MB, from the packaging flag alone. Other apps
