@@ -14,7 +14,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - A refused `/login` is logged once per refusal with its reason (one-time code already used, or unknown or expired code), rate limited like upgrade rejections. The credential is never logged.
-- A request waiting on a socket the browser had already closed is sent when the app returns or `reconnect()` is called, also when no retries are left.
+- A request waiting on a socket that had opened and that the browser has since closed is sent when the app returns or `reconnect()` is called, also when no retries are left. A socket that has not opened yet is not replaced.
 
 ### Changed
 
