@@ -51,7 +51,9 @@ templates/deploy/
 3. Signing config (once per platform):
    - Android: in the app module `build.gradle`, add a `release` signingConfig reading
      `ANDROID_KEYSTORE_*` env vars; read `versionCode`/`versionName` from `-P`
-     flags. Keep minify/R8 off (JS/WebView + native-addon bundle).
+     flags. Keep R8 on for release (`minifyEnabled true`); the library's
+     `consumer-rules.pro` applies automatically, and the app's own keep rules go
+     in its `proguard-rules.pro`.
    - iOS: create the App ID and App Store Connect app, then run `fastlane match
      appstore` once on a Mac. CI syncs certs read-only.
 4. Store access (once per platform):

@@ -43,7 +43,9 @@ android {
 
   packaging {
     jniLibs {
-      useLegacyPackaging = true
+      // false: the .so files stay uncompressed in the APK and are not extracted.
+      // true keeps them compressed in the APK and adds an extracted copy on the device.
+      useLegacyPackaging = false
     }
   }
 }
