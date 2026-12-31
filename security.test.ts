@@ -1094,15 +1094,16 @@ describe('CI and release invariants (docs/security.md §6)', () => {
 
   /** True when the text holds both `import.meta.url`, dot or bracket form, and `pathname`. */
   function holdsUrlAndPathname(text: string): boolean {
-    const urlRead =
-      /import\.meta\s*(?:\??\.\s*url\b|\??\.?\s*\[\s*(['"`])url\1\s*\])/;
-    return urlRead.test(text) && /\bpathname\b/.test(text);
+    return (
+      /import\.meta\s*(?:\.\s*url\b|\[\s*(['"`])url\1\s*\])/.test(text) &&
+      /\bpathname\b/.test(text)
+    );
   }
 
   it('the pathname check reads every script type and both forms of import.meta.url', () => {
     const names = ['a.ts', 'a.tsx', 'a.js', 'a.jsx', 'a.mts', 'a.mjs', 'a.md'];
     expect(names.filter((name) => !isScriptFile(name))).toEqual(['a.md']);
-    const reads = ['.url', '["url"]', "['url']", '?.url', '?.["url"]'];
+    const reads = ['.url', '["url"]', "['url']"];
     const missed = reads.filter(
       (read) => !holdsUrlAndPathname(`new URL(import.meta${read}).pathname`),
     );

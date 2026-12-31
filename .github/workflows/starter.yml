@@ -11,12 +11,11 @@ on:
       - .github/scripts/starter-changes-gate.e2e.test.ts
       - '.github/scripts/starter-ios-reload/**'
       - e2e/package.json
-      # Root npm ci reads the root manifests: the Playwright pin lives in the lockfile.
-      - package.json
-      - package-lock.json
       # The web job installs Chromium through this script.
       - scripts/playwright-local-browsers.ts
       # Root npm ci installs every workspace, so their manifests are inputs too.
+      - package.json
+      - package-lock.json
       - examples/web/package.json
       - examples/consumer-basic/package.json
       - 'apps/*/package.json'
