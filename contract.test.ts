@@ -320,6 +320,50 @@ describe('public API snapshot', () => {
     }
   });
 
+  it('a shared chunk lists each in-place export once and leaves namespace members alone', () => {
+    const cases: Array<[string, string]> = [
+      // Two names in one declaration.
+      [
+        'export declare const A: Map<string, number>, B: (a: 1, b: 2) => void;',
+        'declare const A: Map<string, number>, B: (a: 1, b: 2) => void;\nexport { A, B };',
+      ],
+      // Two statements on one line.
+      [
+        'export type A = 1; export type B = "}, C";',
+        'type A = 1; type B = "}, C";\nexport { A, B };',
+      ],
+      // A namespace member stays the namespace's own, indented or not.
+      [
+        'export declare namespace NS {\nexport const a: 1;\nexport { a as b };\n}\nexport declare const Top: 2;',
+        'declare namespace NS {\nexport const a: 1;\nexport { a as b };\n}\ndeclare const Top: 2;\nexport { NS, Top };',
+      ],
+      // Exported in place and again under a minified alias.
+      [
+        'export declare const A = 1;\nexport { A as B };',
+        'declare const A = 1;\nexport { A };',
+      ],
+      [
+        'export declare class A {}\nexport type { A as B };',
+        'declare class A {}\nexport { A };',
+      ],
+      // A shift in an enum does not hide what follows it.
+      [
+        'export declare enum E { A = 1 << 2 }\nexport declare const B: 1;',
+        'declare enum E { A = 1 << 2 }\ndeclare const B: 1;\nexport { B, E };',
+      ],
+    ];
+    for (const [source, expected] of cases) {
+      expect(normalizeDeclaration(source, { isEntry: false })).toBe(expected);
+    }
+  });
+
+  it('an entry can import every name of a multi-name declaration, and no namespace member', () => {
+    const map = chunkExportMap(
+      'export declare const A: number, B: string;\nexport declare namespace NS {\nexport const a: 1;\nexport { a as b };\n}',
+    );
+    expect([...map.keys()].sort()).toEqual(['A', 'B', 'NS']);
+  });
+
   it('an entry file keeps its inline declarations as written', () => {
     expect(
       normalizeDeclaration('export declare const Foo = 1;', { isEntry: true }),
