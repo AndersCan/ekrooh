@@ -821,6 +821,8 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect({
       required: osv !== undefined,
       blocking: osv?.['continue-on-error'] === undefined,
+      /** A skipped scan would pass the required job unchecked. */
+      osvIf: osv?.if,
       prunes: prunes.map((st) => lines(st.run)),
       pruneFirst:
         osv !== undefined &&
@@ -829,6 +831,7 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     }).toEqual({
       required: true,
       blocking: true,
+      osvIf: undefined,
       prunes: [[pruneLine]],
       pruneFirst: true,
     });
@@ -1051,6 +1054,30 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect(mod.isDocsOnly(['examples/LICENSE'])).toBe(false);
   });
 
+  /** A file name the pathname check below reads. */
+  function isScriptFile(name: string): boolean {
+    return /\.(tsx?|jsx?|mts|mjs)$/.test(name);
+  }
+
+  /** True when the text holds both `import.meta.url`, dot or bracket form, and `pathname`. */
+  function holdsUrlAndPathname(text: string): boolean {
+    return (
+      /import\.meta\s*(?:\.\s*url\b|\[\s*(['"`])url\1\s*\])/.test(text) &&
+      /\bpathname\b/.test(text)
+    );
+  }
+
+  it('the pathname check reads every script type and both forms of import.meta.url', () => {
+    const names = ['a.ts', 'a.tsx', 'a.js', 'a.jsx', 'a.mts', 'a.mjs', 'a.md'];
+    expect(names.filter((name) => !isScriptFile(name))).toEqual(['a.md']);
+    const reads = ['.url', '["url"]', "['url']"];
+    const missed = reads.filter(
+      (read) => !holdsUrlAndPathname(`new URL(import.meta${read}).pathname`),
+    );
+    expect(missed).toEqual([]);
+    expect(holdsUrlAndPathname('fileURLToPath(import.meta.url)')).toBe(false);
+  });
+
   it('no script reads import.meta.url through URL.pathname', () => {
     // pathname keeps %20 and %C3%A9 escapes, so a checkout in such a folder breaks.
     const files: string[] = [];
@@ -1061,7 +1088,7 @@ describe('CI and release invariants (docs/security.md §6)', () => {
         if (['node_modules', 'dist', '.git'].includes(entry.name)) continue;
         const rel = path.posix.join(dir, entry.name);
         if (entry.isDirectory()) walk(rel);
-        else if (/\.(ts|mts|mjs|js)$/.test(entry.name)) files.push(rel);
+        else if (isScriptFile(entry.name)) files.push(rel);
       }
     }
     walk('.');
@@ -1073,7 +1100,7 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     const both = files.filter((f) => {
       if (f === 'security.test.ts') return false;
       const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
-      return /import\.meta\.url/.test(text) && /\bpathname\b/.test(text);
+      return holdsUrlAndPathname(text);
     });
     expect(both).toEqual([]);
   });
