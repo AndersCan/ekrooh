@@ -1,5 +1,0 @@
-packages:
-  - examples/web
-  - examples/consumer-basic
-  - e2e
-  - apps/*
