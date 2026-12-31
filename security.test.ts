@@ -445,6 +445,39 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect(templatePins).toEqual(workflowPins);
   });
 
+  it('the iOS job keeps the xcresult on failure, and the script writes it there', () => {
+    const ios = workflowFiles().find(
+      (w) => w.file === '.github/workflows/test.yml',
+    );
+    const steps = ios?.wf.jobs?.ios?.steps ?? [];
+    const upload = steps.find(
+      (s) => s.name === 'Upload the iOS result bundle on failure',
+    );
+    expect(upload).toEqual({
+      name: 'Upload the iOS result bundle on failure',
+      if: '${{ failure() }}',
+      uses: expect.stringMatching(/^actions\/upload-artifact@[0-9a-f]{40}$/),
+      with: {
+        name: 'ios-xcresult',
+        path: 'examples/ios-app/build/xcresult/ios-test.xcresult',
+        'if-no-files-found': 'ignore',
+        'retention-days': 7,
+      },
+    });
+
+    const script = fs.readFileSync(
+      path.join(ROOT, 'scripts/test-ios.ts'),
+      'utf8',
+    );
+    expect(script).toContain(
+      "'examples/ios-app/build/xcresult/ios-test.xcresult',",
+    );
+    expect(script).toContain("'-resultBundlePath',\n      resultBundle,");
+    expect(script).toContain(
+      'rmSync(resultBundle, { recursive: true, force: true });',
+    );
+  });
+
   it('no workflow uses a privileged trigger (pull_request_target, workflow_run)', () => {
     const offenders: string[] = [];
     for (const { file, wf } of workflowFiles()) {

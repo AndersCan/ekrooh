@@ -13,6 +13,11 @@ final class IOSAppUITests: XCTestCase {
   /// renders, proving the stage diagnostic used by the main test works. The
   /// app keeps polling after the timeout (a late handoff still loads), so the
   /// test also stops polling to keep the message on screen.
+  ///
+  /// Simulator-only on purpose: it still launches through XCUI, so it can hit
+  /// the same "Timed out while launching application" stall seen on main
+  /// (run 52891929145). It has no simulated equivalent yet; moving it to one is
+  /// a follow-up. Until then it runs with `retries: 0`, no retry, no timeout bump.
   func testHandoffTimeoutMessageRenders() throws {
     let app = XCUIApplication()
     app.launchArguments = [
