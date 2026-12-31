@@ -330,7 +330,10 @@ function gateLines(): string[][] {
   const lines = gateScript()
     .split('\n')
     .filter((text) => text.includes('git diff --quiet'));
-  assert.ok(lines.length >= 2, 'the gate needs a starter and a web git diff line');
+  assert.ok(
+    lines.length >= 2,
+    'the gate needs a starter and a web git diff line',
+  );
   return lines.map((line) => {
     const tail = line.slice(line.indexOf(' -- ') + 4).replace(/;.*$/, '');
     return tail.trim().split(/\s+/).map(unquote);
