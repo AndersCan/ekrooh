@@ -41,6 +41,7 @@ import {
 import { join, relative, dirname } from 'node:path';
 import { createRequire } from 'node:module';
 import { localLinkTargets } from './docs-links/docs-links.ts';
+import { declExportNames } from './docs-exports/decl-exports.ts';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
@@ -139,29 +140,6 @@ function declFileFor(subpath: string) {
 }
 
 /**
- * Names exported by a built .d.mts file: `export {...}` / `export type {...}`
- * lists plus inline `export declare function X` / `export interface X` forms
- * (TypeScript 7 emits the latter instead of one trailing export list).
- */
-function extractDeclExports(file: string): Set<string> {
-  const source = read(file);
-  const names = new Set<string>();
-  for (const m of source.matchAll(
-    /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:function|const|let|var|class|interface|type|enum|namespace)\s+([A-Za-z_$][\w$]*)/gm,
-  )) {
-    names.add(m[1]);
-  }
-  for (const m of source.matchAll(/export\s+(?:type\s*)?\{([^}]+)\}/g)) {
-    for (const raw of m[1].split(',')) {
-      let name = raw.trim().replace(/^type\s+/, '');
-      name = name.split(' as ')[0].trim();
-      if (name) names.add(name);
-    }
-  }
-  return names;
-}
-
-/**
  * Captures: 1 default binding, 2 named bindings, 3 specifier. Any mix of the
  * default, named and namespace forms matches, so the subpath check runs.
  */
@@ -181,7 +159,8 @@ for (const page of pages) {
         .split(' as ')[0]
         .trim(),
     );
-    const names = cleaned.filter(Boolean);
+    // A default binding (`import X from`) imports the module's `default`.
+    const names = [...(m[1] ? ['default'] : []), ...cleaned.filter(Boolean)];
     importCount++;
 
     const subpath =
@@ -196,7 +175,7 @@ for (const page of pages) {
       continue;
     }
 
-    const exported = extractDeclExports(decl);
+    const exported = declExportNames(read(decl));
     if (exported.size === 0) {
       fail(`${relative(ROOT, page)} — cannot parse exports from ${decl}`);
       continue;
@@ -397,8 +376,8 @@ const DENYLIST: [RegExp, string][] = [
 ];
 // `?token=` is only allowed where a page explains that it does not exist.
 // A bare "not" does not count: "(not for production)" is usage, not denial.
-const NEGATION =
-  /\b(no|never|removed|does not exist|do not exist|doesn't exist|not exist|not supported|not accepted|no longer)\b/i;
+const TOKEN_NEGATION =
+  /\bno `?\?token=|\?token=.*\b(must never|removed|does not exist|doesn't exist|not supported|not accepted)\b/i;
 
 function readmes(dir: string): string[] {
   const out = [];
@@ -415,15 +394,16 @@ function readmes(dir: string): string[] {
 
 const denyTargets = [...pages, ...readmes(ROOT)];
 for (const file of denyTargets) {
-  read(file)
-    .split('\n')
-    .forEach((text, i) => {
-      for (const [pattern, why] of DENYLIST) {
-        if (!pattern.test(text)) continue;
-        if (pattern.source.includes('token=') && NEGATION.test(text)) continue;
-        fail(`${relative(ROOT, file)}:${i + 1} — ${why}`);
+  const lines = read(file).split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    for (const [pattern, why] of DENYLIST) {
+      if (!pattern.test(lines[i])) continue;
+      if (pattern.source.includes('token=') && TOKEN_NEGATION.test(lines[i])) {
+        continue;
       }
-    });
+      fail(`${relative(ROOT, file)}:${i + 1} — ${why}`);
+    }
+  }
 }
 
 console.log('');

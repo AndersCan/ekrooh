@@ -23,6 +23,18 @@ const PROBES: Record<string, string[]> = {
   'probe-gb-default-named': [
     "import Other, { noSuchExport } from '@ekrooh/bare/noSuchSubpath';",
   ],
+  'probe-gb-root-default': ["import Other from '@ekrooh/bare/plugins';"],
+  'probe-gb-alias-ok': [
+    "import { createDefaultPlugins as make } from '@ekrooh/bare/plugins';",
+  ],
+  'probe-gb-alias-bad': [
+    "import { make as createDefaultPlugins } from '@ekrooh/bare/plugins';",
+  ],
+  'probe-gd-never': ['The `?token=` query must never be used.'],
+  'probe-gd-removed': ['The `?token=` query was removed in 0.8.'],
+  'probe-gd-bare-no': [
+    'Send `?token=abc123` on the first request, no matter what.',
+  ],
 };
 
 interface PageForOptions {
@@ -79,6 +91,20 @@ describe('docs-check Gate D: ?token= exemption', () => {
   it('keeps passing a line that says the ?token= path does not exist', () => {
     expect(reportedLines('probe-gd-legit')).toEqual([]);
   });
+
+  it('keeps passing a ?token= line that says it must never be used', () => {
+    expect(reportedLines('probe-gd-never')).toEqual([]);
+  });
+
+  it('keeps passing a ?token= line that says it was removed', () => {
+    expect(reportedLines('probe-gd-removed')).toEqual([]);
+  });
+
+  it('flags a ?token= line whose only negation is a bare "no"', () => {
+    expect(reportedLines('probe-gd-bare-no')).toEqual([
+      expect.stringContaining('?token='),
+    ]);
+  });
 });
 
 describe('docs-check Gate B: @ekrooh/bare imports', () => {
@@ -99,6 +125,22 @@ describe('docs-check Gate B: @ekrooh/bare imports', () => {
   it('checks the subpath of a default plus named import', () => {
     expect(reportedLines('probe-gb-default-named')).toEqual([
       expect.stringContaining(unknown),
+    ]);
+  });
+
+  it('checks the default binding of an import', () => {
+    expect(reportedLines('probe-gb-root-default')).toEqual([
+      expect.stringContaining('does not export default'),
+    ]);
+  });
+
+  it('accepts an aliased import of a real export', () => {
+    expect(reportedLines('probe-gb-alias-ok')).toEqual([]);
+  });
+
+  it('checks the imported name of an aliased import, not the local one', () => {
+    expect(reportedLines('probe-gb-alias-bad')).toEqual([
+      expect.stringContaining('does not export make'),
     ]);
   });
 });
