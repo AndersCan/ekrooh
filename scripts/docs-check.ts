@@ -378,7 +378,7 @@ const DENYLIST: [RegExp, string][] = [
 // A bare "not" does not count: "(not for production)" is usage, not denial.
 // The denial sits in the same clause, and `?token=abc` (a value) is usage.
 const TOKEN_DENIAL =
-  /\bno `?\?token=(?![\w<$%{])|\?token=(?![\w<$%{])[^.;?]*\b(?:must never|removed|does not exist|doesn't exist|not supported|not accepted)\b/gi;
+  /\bno `?\?token=(?![\w<$%{])|\?token=(?![\w<$%{])[^.;?,]*\b(?:must never|removed|does not exist|doesn't exist|not supported|not accepted)\b/gi;
 
 function readmes(dir: string): string[] {
   const out = [];
