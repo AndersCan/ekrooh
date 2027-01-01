@@ -187,7 +187,7 @@ interface InlineExport {
 }
 
 /** The top-level `export declare ...` statements, with every name each declares. */
-function inlineExports(text: string): InlineExport[] {
+export function inlineExports(text: string): InlineExport[] {
   const topLevel = topLevelText(text);
   return [...topLevel.matchAll(INLINE_EXPORT_RE)].map((match) => {
     const [keyword, kind, name] = match;
