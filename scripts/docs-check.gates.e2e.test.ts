@@ -32,6 +32,10 @@ const PROBES: Record<string, string[]> = {
   ],
   'probe-gd-never': ['The `?token=` query must never be used.'],
   'probe-gd-removed': ['The `?token=` query was removed in 0.8.'],
+  'probe-gd-other-removed': [
+    'Log in with `https://app.example/?token=abc123` and keep the session; the header form was removed.',
+  ],
+  'probe-gd-two': ['There is no `?token=` path, so open `/?token=abc123`.'],
   'probe-gd-bare-no': [
     'Send `?token=abc123` on the first request, no matter what.',
   ],
@@ -98,6 +102,18 @@ describe('docs-check Gate D: ?token= exemption', () => {
 
   it('keeps passing a ?token= line that says it was removed', () => {
     expect(reportedLines('probe-gd-removed')).toEqual([]);
+  });
+
+  it('flags a ?token= usage line that says something else was removed', () => {
+    expect(reportedLines('probe-gd-other-removed')).toEqual([
+      expect.stringContaining('there is no `?token=` auth path'),
+    ]);
+  });
+
+  it('flags a ?token= usage on a line that also denies it', () => {
+    expect(reportedLines('probe-gd-two')).toEqual([
+      expect.stringContaining('there is no `?token=` auth path'),
+    ]);
   });
 
   it('flags a ?token= line whose only negation is a bare "no"', () => {

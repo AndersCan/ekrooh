@@ -376,8 +376,9 @@ const DENYLIST: [RegExp, string][] = [
 ];
 // `?token=` is only allowed where a page explains that it does not exist.
 // A bare "not" does not count: "(not for production)" is usage, not denial.
-const TOKEN_NEGATION =
-  /\bno `?\?token=|\?token=.*\b(must never|removed|does not exist|doesn't exist|not supported|not accepted)\b/i;
+// The denial sits in the same clause, and `?token=abc` (a value) is usage.
+const TOKEN_DENIAL =
+  /\bno `?\?token=(?![\w<$%{])|\?token=(?![\w<$%{])[^.;?]*\b(?:must never|removed|does not exist|doesn't exist|not supported|not accepted)\b/gi;
 
 function readmes(dir: string): string[] {
   const out = [];
@@ -397,10 +398,9 @@ for (const file of denyTargets) {
   const lines = read(file).split('\n');
   for (let i = 0; i < lines.length; i++) {
     for (const [pattern, why] of DENYLIST) {
-      if (!pattern.test(lines[i])) continue;
-      if (pattern.source.includes('token=') && TOKEN_NEGATION.test(lines[i])) {
-        continue;
-      }
+      const isToken = pattern.source.includes('token=');
+      const line = isToken ? lines[i].replace(TOKEN_DENIAL, '') : lines[i];
+      if (!pattern.test(line)) continue;
       fail(`${relative(ROOT, file)}:${i + 1} — ${why}`);
     }
   }
