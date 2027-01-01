@@ -476,6 +476,11 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect(script).toContain(
       'rmSync(resultBundle, { recursive: true, force: true });',
     );
+    // xcodebuild refuses an existing bundle, so the old one goes first.
+    const order = ['rmSync(resultBundle,', "execFileSync(\n    'xcodebuild',"];
+    const [removed, built] = order.map((call) => script.indexOf(call));
+    expect(removed).toBeGreaterThan(-1);
+    expect(built).toBeGreaterThan(removed);
   });
 
   it('no workflow uses a privileged trigger (pull_request_target, workflow_run)', () => {
