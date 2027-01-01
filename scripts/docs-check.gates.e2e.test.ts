@@ -32,9 +32,18 @@ const PROBES: Record<string, string[]> = {
   ],
   'probe-gd-never': ['The `?token=` query must never be used.'],
   'probe-gd-removed': ['The `?token=` query was removed in 0.8.'],
+  'probe-gd-other-removed': [
+    'Log in with `https://app.example/?token=abc123` and keep the session; the header form was removed.',
+  ],
+  'probe-gd-two': ['There is no `?token=` path, so open `/?token=abc123`.'],
   'probe-gd-bare-no': [
     'Send `?token=abc123` on the first request, no matter what.',
   ],
+  'probe-gd-comma': [
+    'Log in with `?token=` and keep the session, the header form was removed.',
+  ],
+  'probe-gd-angle-removed': ['The `?token=<token>` query was removed in 0.8.'],
+  'probe-gd-value-no': ['There is no `?token=abc123` query in 0.8.'],
 };
 
 interface PageForOptions {
@@ -100,9 +109,39 @@ describe('docs-check Gate D: ?token= exemption', () => {
     expect(reportedLines('probe-gd-removed')).toEqual([]);
   });
 
+  it('flags a ?token= usage line that says something else was removed', () => {
+    expect(reportedLines('probe-gd-other-removed')).toEqual([
+      expect.stringContaining('there is no `?token=` auth path'),
+    ]);
+  });
+
+  it('flags a ?token= usage on a line that also denies it', () => {
+    expect(reportedLines('probe-gd-two')).toEqual([
+      expect.stringContaining('there is no `?token=` auth path'),
+    ]);
+  });
+
   it('flags a ?token= line whose only negation is a bare "no"', () => {
     expect(reportedLines('probe-gd-bare-no')).toEqual([
       expect.stringContaining('?token='),
+    ]);
+  });
+
+  it('flags a bare ?token= line whose denial follows a comma', () => {
+    expect(reportedLines('probe-gd-comma')).toEqual([
+      expect.stringContaining('there is no `?token=` auth path'),
+    ]);
+  });
+
+  it('flags a placeholder ?token=<token> usage that says it was removed', () => {
+    expect(reportedLines('probe-gd-angle-removed')).toEqual([
+      expect.stringContaining('there is no `?token=` auth path'),
+    ]);
+  });
+
+  it('flags a "no ?token=abc123" usage line, since a value is usage', () => {
+    expect(reportedLines('probe-gd-value-no')).toEqual([
+      expect.stringContaining('there is no `?token=` auth path'),
     ]);
   });
 });
