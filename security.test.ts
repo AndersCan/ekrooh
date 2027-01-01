@@ -1089,27 +1089,31 @@ describe('CI and release invariants (docs/security.md §6)', () => {
 
   /** A file name the pathname check below reads. */
   function isScriptFile(name: string): boolean {
-    return /\.(tsx?|jsx?|mts|mjs)$/.test(name);
+    return /\.(tsx?|jsx?|mts|mjs|astro)$/.test(name);
   }
 
-  /** True when the text holds both `import.meta.url`, dot, bracket or optional form, and `pathname`. */
-  function holdsUrlAndPathname(text: string): boolean {
-    return (
-      /import\.meta\s*(?:\??\.\s*url\b|(?:\?\.\s*)?\[\s*(['"`])url\1\s*\])/.test(
-        text,
-      ) && /\bpathname\b/.test(text)
-    );
+  /**
+   * True when the text holds both `import.meta` and `pathname`. Any use of
+   * `import.meta` counts: the url can be read through an alias, a destructured
+   * name or a comment. Rewrite the `pathname` line of a file listed wrongly.
+   */
+  function holdsMetaAndPathname(text: string): boolean {
+    return /\bimport\.meta\b/.test(text) && /\bpathname\b/.test(text);
   }
 
   it('the pathname check reads every script type and every form of import.meta.url', () => {
-    const names = ['a.ts', 'a.tsx', 'a.js', 'a.jsx', 'a.mts', 'a.mjs', 'a.md'];
-    expect(names.filter((name) => !isScriptFile(name))).toEqual(['a.md']);
-    const reads = ['.url', '["url"]', "['url']", '?.url', '?.["url"]'];
-    const missed = reads.filter(
-      (read) => !holdsUrlAndPathname(`new URL(import.meta${read}).pathname`),
-    );
-    expect(missed).toEqual([]);
-    expect(holdsUrlAndPathname('fileURLToPath(import.meta.url)')).toBe(false);
+    const types = ['ts', 'tsx', 'js', 'jsx', 'mts', 'mjs', 'astro', 'md'];
+    expect(types.filter((type) => !isScriptFile(`a.${type}`))).toEqual(['md']);
+    const reads = [
+      'new URL(import.meta.url).pathname',
+      'new URL(import.meta?.["url"]).pathname',
+      'const { url } = import.meta;\nnew URL(url).pathname',
+      'new URL((import.meta)?.url).pathname',
+      'new URL(import.meta /* base */ ?.url).pathname',
+      'const meta = import.meta;\nnew URL(meta.url).pathname',
+    ];
+    expect(reads.filter((read) => !holdsMetaAndPathname(read))).toEqual([]);
+    expect(holdsMetaAndPathname('fileURLToPath(import.meta.url)')).toBe(false);
   });
 
   it('no script reads import.meta.url through URL.pathname', () => {
@@ -1128,13 +1132,13 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     walk('.');
     /**
      * A script may build the URL on one line and read `.pathname` on a later
-     * one, so any file that holds both `import.meta.url` and `pathname` is
+     * one, so any file that holds both `import.meta` and `pathname` is
      * listed. This file quotes the patterns itself, so it is skipped.
      */
     const both = files.filter((f) => {
       if (f === 'security.test.ts') return false;
       const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
-      return holdsUrlAndPathname(text);
+      return holdsMetaAndPathname(text);
     });
     expect(both).toEqual([]);
   });
