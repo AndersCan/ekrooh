@@ -301,6 +301,7 @@ describe('public API snapshot', () => {
       ['export function X(): void;', 'function X(): void;'],
       ['export class X {}', 'class X {}'],
       ['export enum X { A }', 'enum X { A }'],
+      ['export const enum X { A }', 'const enum X { A }'],
       [
         'export declare namespace X { const a: 1; }',
         'declare namespace X { const a: 1; }',
@@ -312,11 +313,11 @@ describe('public API snapshot', () => {
     ];
     for (const [inline, plain] of cases) {
       expect(chunkExportMap(inline).get('X')).toBe('X');
+      const isType = /^export (?:type|interface) /.test(inline);
+      const list = isType ? 'export type { X };' : 'export { X };';
       expect(
         normalizeDeclaration(`${inline}\nexport {};`, { isEntry: false }),
-      ).toBe(
-        normalizeDeclaration(`${plain}\nexport { X };`, { isEntry: false }),
-      );
+      ).toBe(normalizeDeclaration(`${plain}\n${list}`, { isEntry: false }));
     }
   });
 
@@ -330,7 +331,7 @@ describe('public API snapshot', () => {
       // Two statements on one line.
       [
         'export type A = 1; export type B = "}, C";',
-        'type A = 1; type B = "}, C";\nexport { A, B };',
+        'type A = 1; type B = "}, C";\nexport type { A, B };',
       ],
       // A namespace member stays the namespace's own, indented or not.
       [
@@ -345,6 +346,16 @@ describe('public API snapshot', () => {
       [
         'export declare class A {}\nexport type { A as B };',
         'declare class A {}\nexport { A };',
+      ],
+      // `module` and `type` are legal names, also on a line of their own.
+      [
+        'export declare const A: number,\n  module: string,\n  type: string;',
+        'declare const A: number,\nmodule: string,\ntype: string;\nexport { A, module, type };',
+      ],
+      // No `;`: the next line starts a statement.
+      [
+        'export declare const A: number\ntype B = string',
+        'declare const A: number\ntype B = string\nexport { A };',
       ],
       // A shift in an enum does not hide what follows it.
       [

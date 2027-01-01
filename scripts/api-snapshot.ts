@@ -131,9 +131,13 @@ const LOCAL_EXPORT_RE = /export\s*(type\s*)?\{([^}]*)\}(?!\s*from);?/g;
  */
 const INLINE_EXPORT_RE =
   /(?<![\w$.])export\s+(?=(?:declare\s+)?(?:abstract\s+)?(const\s+enum|enum|type|interface|const|let|var|function|class|namespace|module)\s+([A-Za-z_$][\w$]*))/g;
-/** Where a `const`/`let`/`var` statement ends: `;`, or a line starting the next statement. */
+/**
+ * Where a `const`/`let`/`var` statement ends: `;`, or a line starting the next
+ * statement. `type`, `module` and the like are also legal names, so one that
+ * is followed by `:`, `=`, `,`, `;` or the end is a declarator, not a start.
+ */
 const STATEMENT_END_RE =
-  /;|\n\s*(?:export|import|declare|abstract|const|enum|type|interface|let|var|function|class|namespace|module)\b/;
+  /;|\n\s*(?:(?:export|import|const|enum|interface|let|var|function|class)\b|(?:declare|abstract|type|namespace|module)\b(?!\s*(?:[:=,;]|$)))/;
 const CLOSERS: Record<string, string> = {
   '{': '}',
   '(': ')',
@@ -184,24 +188,27 @@ interface InlineExport {
   start: number;
   end: number;
   names: string[];
+  /** True for `type` and `interface`, which an export list marks `type`. */
+  typeOnly: boolean;
 }
 
 /** The top-level `export declare ...` statements, with every name each declares. */
-function inlineExports(text: string): InlineExport[] {
+export function inlineExports(text: string): InlineExport[] {
   const topLevel = topLevelText(text);
   return [...topLevel.matchAll(INLINE_EXPORT_RE)].map((match) => {
     const [keyword, kind, name] = match;
     const start = match.index;
     const end = start + keyword.length;
     if (!['const', 'let', 'var'].includes(kind)) {
-      return { start, end, names: [name] };
+      const typeOnly = kind === 'type' || kind === 'interface';
+      return { start, end, names: [name], typeOnly };
     }
     const rest = topLevel.slice(topLevel.indexOf(kind, end) + kind.length);
     const [declarators] = rest.split(STATEMENT_END_RE, 1);
     const names = declarators
       .split(',')
       .flatMap((part) => /^\s*([A-Za-z_$][\w$]*)/.exec(part)?.[1] ?? []);
-    return { start, end, names };
+    return { start, end, names, typeOnly: false };
   });
 }
 
@@ -245,8 +252,11 @@ interface NormalizeDeclarationOptions {
 function gatherChunkExports(text: string): string {
   const inline = inlineExports(text);
   const lists = exportLists(text);
-  const values = new Set(inline.flatMap(({ names }) => names));
+  const values = new Set<string>();
   const types = new Set<string>();
+  for (const { names, typeOnly } of inline) {
+    for (const name of names) (typeOnly ? types : values).add(name);
+  }
   for (const [, typeOnly, names] of lists) {
     for (const { type, local } of parseSpecifiers(names)) {
       (typeOnly || type ? types : values).add(local);

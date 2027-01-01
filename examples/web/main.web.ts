@@ -59,7 +59,8 @@ function main() {
   // (WKWebView) from a shell-specific path ending in index.html — neither
   // matches a route. Normalize to the home route so first load doesn't land on
   // "Not found".
-  if (window.location.pathname.endsWith('/index.html')) {
+  const [pageUrl] = window.location.href.split(/[?#]/);
+  if (pageUrl.endsWith('/index.html')) {
     $router.open('/', true);
   }
 
