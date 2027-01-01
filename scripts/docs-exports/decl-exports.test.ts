@@ -9,6 +9,13 @@ describe('declExportNames', () => {
     expect([...names].sort()).toEqual(['Opts', 'make']);
   });
 
+  it('reads a const enum by its name, and every name of one statement', () => {
+    const names = declExportNames(
+      'export declare const enum Status { Ok }\nexport declare const A: 1, B: 2;\n',
+    );
+    expect([...names].sort()).toEqual(['A', 'B', 'Status']);
+  });
+
   it('adds default for export default', () => {
     expect(declExportNames('export default make;\n').has('default')).toBe(true);
   });
