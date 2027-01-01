@@ -145,7 +145,8 @@ flush(): void;
 restore(): void;
 };
 declare function installWebConsoleCapture(options?: WebConsoleCaptureOptions): WebConsoleCapture;
-export { BareRuntimeContext, Decoder, DispatchHandler, DispatchRequest, Encoder, Err, EventSpec, InvokeHandler, InvokeRequest, LogEntry, LogLevel, LogSource, LogStore, MessageProtocol, Ok, Platform, PluginBus, PluginRegistry, PluginResult, PluginRouter, PluginRouterOptions, ProtocolMessenger, ProtocolOptions, coerceErrorCode, createBareRuntimeContext, createPluginBus, createPluginRegistry, createPluginRouter, createProtocolMessenger, definePlugin, dispatchEvent, err, installWebConsoleCapture, invokeEvent, ok };
+export type { BareRuntimeContext, Decoder, DispatchHandler, DispatchRequest, Encoder, Err, EventSpec, InvokeHandler, InvokeRequest, LogEntry, LogLevel, LogSource, LogStore, Ok, Platform, PluginBus, PluginRegistry, PluginResult, PluginRouter, PluginRouterOptions, ProtocolMessenger, ProtocolOptions };
+export { MessageProtocol, coerceErrorCode, createBareRuntimeContext, createPluginBus, createPluginRegistry, createPluginRouter, createProtocolMessenger, definePlugin, dispatchEvent, err, installWebConsoleCapture, invokeEvent, ok };
 
 // ==== index.d.mts
 import { CapabilityDescriptor, CoreError, CoreErrorWire, DispatchEnvelope, Either, ErrorCode, ErrorCodeOrString, HostCapabilitiesQueryHeader, HostCapabilitiesResponseHeader, HostInvokeRequestHeader, HostInvokeResponseHeader, InvokeEnvelope, MAX_FRAME_BYTES, MAX_HEADER_BYTES, MessageHeader, MessageType, MessageTypeValue, PluginContext, PluginDispatchHeader, PluginHeader, PluginInvokeRequestHeader, PluginInvokeResponseHeader, PluginManifest, PluginRuntimeAdapter, RuntimeTarget, VERSION, WireMessage } from "./types-<chunk>.mjs";
@@ -494,7 +495,8 @@ push(frame: Uint8Array): boolean;
 close(cb?: (err?: Error | null) => void): void;
 }
 declare function createLoopbackServer(options?: LoopbackServerOptions): LoopbackServer;
-export { LoopbackRouteHandler, LoopbackServer, collectRequestBody, createLoopbackServer };
+export type { LoopbackRouteHandler, LoopbackServer };
+export { collectRequestBody, createLoopbackServer };
 
 // ==== sync.d.mts
 import { CoreError, Either } from "./types-<chunk>.mjs";
@@ -679,4 +681,5 @@ events?: string[];
 hostTimeoutsMs?: Readonly<Record<string, number>>;
 runtimes: Partial<Record<RuntimeTarget, PluginRuntimeAdapter>>;
 }
-export { CapabilityDescriptor, CoreError, CoreErrorWire, DispatchEnvelope, Either, ErrorCode, ErrorCodeOrString, HostCapabilitiesQueryHeader, HostCapabilitiesResponseHeader, HostInvokeRequestHeader, HostInvokeResponseHeader, InvokeEnvelope, MAX_FRAME_BYTES, MAX_HEADER_BYTES, MessageHeader, MessageType, MessageTypeValue, PluginContext, PluginDispatchHeader, PluginHeader, PluginInvokeRequestHeader, PluginInvokeResponseHeader, PluginManifest, PluginRuntimeAdapter, RuntimeTarget, VERSION, WireMessage };
+export type { CapabilityDescriptor, CoreErrorWire, DispatchEnvelope, Either, ErrorCodeOrString, HostCapabilitiesQueryHeader, HostCapabilitiesResponseHeader, HostInvokeRequestHeader, HostInvokeResponseHeader, InvokeEnvelope, MessageHeader, MessageTypeValue, PluginContext, PluginDispatchHeader, PluginHeader, PluginInvokeRequestHeader, PluginInvokeResponseHeader, PluginManifest, PluginRuntimeAdapter, RuntimeTarget, WireMessage };
+export { CoreError, ErrorCode, MAX_FRAME_BYTES, MAX_HEADER_BYTES, MessageType, VERSION };
