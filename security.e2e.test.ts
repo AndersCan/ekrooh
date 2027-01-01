@@ -287,6 +287,22 @@ describe('SwiftPM zip is the verified prebuild (verify-spm-binary)', () => {
     }
   });
 
+  it('reports a file that differs only in its setuid, setgid or sticky bit', () => {
+    const { root, expected, unpacked } = fixture();
+    try {
+      const plist = path.join('BareKit.xcframework', 'Info.plist');
+      fs.chmodSync(path.join(expected, 'Info.plist'), 0o755);
+      for (const mode of [0o4755, 0o2755, 0o1755]) {
+        fs.chmodSync(path.join(unpacked, plist), mode);
+        expect(spmDiffs(expected, unpacked)).toEqual([
+          'differs or missing: BareKit.xcframework/Info.plist',
+        ]);
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('reports a symlink at the xcframework root, which the walk would follow', () => {
     const { root, expected, unpacked } = fixture();
     try {
