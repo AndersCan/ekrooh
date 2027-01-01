@@ -17,7 +17,7 @@ final class IOSAppUITests: XCTestCase {
   /// Simulator-only on purpose: it still launches through XCUI, so it can hit
   /// the same "Timed out while launching application" stall seen on main
   /// (run 52891929145). It has no simulated equivalent yet; moving it to one is
-  /// a follow-up. Until then it runs with `retries: 0`, no retry, no timeout bump.
+  /// a follow-up. Until then a stall fails the run: no retry, no longer timeout.
   func testHandoffTimeoutMessageRenders() throws {
     let app = XCUIApplication()
     app.launchArguments = [
