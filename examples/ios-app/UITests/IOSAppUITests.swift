@@ -41,8 +41,6 @@ final class IOSAppUITests: XCTestCase {
     let app = XCUIApplication()
     app.launch()
     XCTAssertTrue(app.buttons["Ping"].waitForExistence(timeout: 75))
-    invoke(app, "Ping", containing: "PING ok:", "Ping did not complete")
-
     var reported: [String] = []
     reportFailure = { reported.append($0) }
     defer { reportFailure = { XCTFail($0) } }
@@ -53,7 +51,7 @@ final class IOSAppUITests: XCTestCase {
     let message = reported.first ?? ""
     XCTAssertTrue(message.contains("Forced miss after"), message)
     XCTAssertTrue(message.contains("expected text rendered late: no"), message)
-    XCTAssertTrue(message.contains("PING ok:"), message)
+    XCTAssertTrue(message.contains("<no result rendered>"), message)
   }
   #endif
 

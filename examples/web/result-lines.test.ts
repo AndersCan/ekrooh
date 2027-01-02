@@ -45,3 +45,11 @@ it('the iOS UI test matches result text with the named pattern, not a hand-writt
     handWrittenPattern: false,
   });
 });
+
+it('the iOS UI test keeps the no-result fallback and asserts it in the miss message', () => {
+  const swift = read('../ios-app/UITests/IOSAppUITests.swift');
+  expect({
+    fallback: swift.includes('match.exists ? match.label : "<no result rendered>"'),
+    missMessage: swift.includes('message.contains("<no result rendered>")'),
+  }).toEqual({ fallback: true, missMessage: true });
+});
