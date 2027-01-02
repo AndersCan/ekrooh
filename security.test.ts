@@ -506,8 +506,10 @@ describe('CI and release invariants (docs/security.md §6)', () => {
       'rmSync(resultBundle, { recursive: true, force: true });',
     );
     // xcodebuild refuses an existing bundle, so the old one goes first.
-    const order = ['rmSync(resultBundle,', "execFileSync(\n    'xcodebuild',"];
-    const [removed, built] = order.map((call) => script.indexOf(call));
+    // Comments are blanked, so a call quoted in one does not count.
+    const code = script.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+    const removed = code.search(/^ *rmSync\(resultBundle,/m);
+    const built = code.search(/^ *execFileSync\(\s*'xcodebuild',/m);
     expect(removed).toBeGreaterThan(-1);
     expect(built).toBeGreaterThan(removed);
   });
