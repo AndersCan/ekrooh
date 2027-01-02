@@ -24,7 +24,6 @@ final class BareRuntime {
   private var ready = true
   private let handoffURL: URL
   private var navigationDelegate: BareNavigationDelegate?
-  private weak var webView: WKWebView?
 
   /// Debug builds (CI) get a longer handoff window for slow cold simulator
   /// boots; release keeps 15s, matching the Android host. A timeout renders a
@@ -128,9 +127,7 @@ final class BareRuntime {
     attached = true
 
     let navDelegate = BareNavigationDelegate()
-    navDelegate.runtime = self
     self.navigationDelegate = navDelegate
-    self.webView = webView
     webView.navigationDelegate = navDelegate
 
     #if DEBUG
@@ -226,8 +223,8 @@ final class BareRuntime {
         "mode=dev", "port=\(backendPort)", "origin=\(Self.devServerURL)",
       ])
     else { return }
-    navigationDelegate?.allowedHost = Self.devServerHost
-    navigationDelegate?.allowedPort = Self.devServerPort
+    navigationDelegate?.policy.allowedHost = Self.devServerHost
+    navigationDelegate?.policy.allowedPort = Self.devServerPort
     if let url = URL(string: "\(Self.devServerURL)/?backend=\(backendPort)") {
       webView.load(URLRequest(url: url))
     }
@@ -261,22 +258,13 @@ final class BareRuntime {
   private func waitForHandoffAndLoad(webView: WKWebView) {
     handoffTask = Task { @MainActor in
       let deadline = Date().addingTimeInterval(Self.handoffTimeout)
-      var credentials: [String: Any]?
+      var handoff: BareHandoff?
       while Date() < deadline && !Task.isCancelled {
-        if let data = try? Data(contentsOf: handoffURL) {
-          credentials =
-            (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-          if credentials != nil { break }
-        }
+        handoff = BareHandoff.consume(at: handoffURL)
+        if handoff != nil { break }
         try? await Task.sleep(nanoseconds: 100_000_000)
       }
-      guard
-        !Task.isCancelled,
-        let credentials,
-        let origin = credentials["origin"] as? String,
-        let bootstrap = credentials["bootstrap"] as? String,
-        let url = URL(string: "\(origin)/index.html")
-      else {
+      guard !Task.isCancelled, let handoff else {
         BareHostLogger.log("Timed out waiting for worklet handoff")
         if !Task.isCancelled {
           webView.loadHTMLString(
@@ -286,46 +274,11 @@ final class BareRuntime {
         }
         return
       }
-      // Confine the WebView to exactly this loopback origin (host + port); any
-      // other main-frame navigation is cancelled (and external URLs bounced to
-      // the system browser by the navigation delegate).
-      if let originURL = URL(string: origin) {
-        navigationDelegate?.allowedHost = originURL.host
-        navigationDelegate?.allowedPort = originURL.port
-      }
-      webView.configuration.userContentController.addUserScript(
-        WKUserScript(
-          source: "window.__ekrooh=\(bridgePayloadJSON(bootstrap));window.BareShell=true;",
-          injectionTime: .atDocumentStart,
-          forMainFrameOnly: true
-        )
-      )
-      webView.load(URLRequest(url: url))
-      // The bootstrap is single-use in core; the handoff file is not needed
-      // after this one load (the page keeps its own HttpOnly session cookie).
-      // Core regenerates it on the next boot, so drop it from disk now.
-      try? FileManager.default.removeItem(at: handoffURL)
+      // Confines the WebView to this loopback origin, injects the single-use
+      // bootstrap for the first page only, and loads it.
+      BareWebHost.load(
+        handoff, in: webView, delegate: navigationDelegate ?? BareNavigationDelegate())
     }
-  }
-
-  /// JSON-encodes the bridge payload (`{"bootstrap":"…"}`) so an arbitrary
-  /// bootstrap value cannot break out of the script string literal (quotes,
-  /// backslashes and control chars escaped). The page transport requires
-  /// `bootstrap` to be a *string* — serializing a bare value here would need
-  /// an array wrapper, and `bootstrap:["…"]` silently skips the page login.
-  private func bridgePayloadJSON(_ bootstrap: String) -> String {
-    let data =
-      (try? JSONSerialization.data(withJSONObject: ["bootstrap": bootstrap]))
-      ?? Data()
-    return String(data: data, encoding: .utf8) ?? "{}"
-  }
-
-  /// Removes the injected bootstrap user script so the single-use nonce cannot
-  /// be re-injected into a later navigation. Called once after the first page
-  /// load finishes.
-  fileprivate func consumeBootstrapOnce() {
-    guard let webView else { return }
-    webView.configuration.userContentController.removeAllUserScripts()
   }
 
   /// Suspends the worklet when the app is backgrounded.
@@ -360,54 +313,3 @@ final class BareRuntime {
   }
 }
 
-/// Restricts the WebView to the loopback origin handed off by the worklet.
-/// Mirrors Android's `allowedOriginRules`: any main-frame navigation to a host
-/// or port other than the loopback server is cancelled, and external http(s)
-/// URLs are opened in the system browser instead of inside the trusted view.
-final class BareNavigationDelegate: NSObject, WKNavigationDelegate {
-  weak var runtime: BareRuntime?
-  var allowedHost: String?
-  var allowedPort: Int?
-
-  func webView(
-    _ webView: WKWebView,
-    decidePolicyFor navigationAction: WKNavigationAction,
-    decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
-  ) {
-    // Sub-frame / non-main navigations are permitted (e.g. assets, sockets).
-    guard navigationAction.targetFrame?.isMainFrame == true else {
-      decisionHandler(.allow)
-      return
-    }
-    guard let url = navigationAction.request.url else {
-      decisionHandler(.cancel)
-      return
-    }
-    // The handoff-timeout message is loaded via loadHTMLString (about:blank).
-    if url.absoluteString == "about:blank" {
-      decisionHandler(.allow)
-      return
-    }
-    let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-    let host = components?.host ?? ""
-    let port = components?.port ?? (url.scheme == "https" ? 443 : 80)
-    if host == allowedHost && port == allowedPort {
-      decisionHandler(.allow)
-      return
-    }
-    // Off-loopback navigation: bounce external URLs to the system browser
-    // rather than rendering them inside the trusted WebView.
-    if url.scheme == "http" || url.scheme == "https" {
-      decisionHandler(.cancel)
-      if UIApplication.shared.canOpenURL(url) {
-        UIApplication.shared.open(url)
-      }
-      return
-    }
-    decisionHandler(.cancel)
-  }
-
-  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-    runtime?.consumeBootstrapOnce()
-  }
-}
