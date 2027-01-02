@@ -16,7 +16,19 @@ it('the iOS UI test recognises every result line the page shows, and no button l
   }
   expect(lines).toHaveLength(12);
   expect(lines.filter((line) => !isResult.test(line))).toEqual([]);
-  expect(isResult.test('Storage permission')).toBe(false);
+  expect(isResult.test('PING failed: line one\nline two')).toBe(true);
+  const labels = [...page.matchAll(/([^<>]*)<\/button>/g)].map(([, label]) =>
+    label.trim(),
+  );
+  expect(labels).toEqual([
+    'Ping',
+    'Payload Echo',
+    'Roundtrip',
+    'Storage permission',
+    'Pick image',
+    'Capture image',
+  ]);
+  expect(labels.filter((label) => isResult.test(label))).toEqual([]);
 });
 
 it('the iOS UI test matches result text with the named pattern, not a hand-written one', () => {
@@ -32,4 +44,14 @@ it('the iOS UI test matches result text with the named pattern, not a hand-writt
       'let predicate = NSPredicate(format: "label MATCHES %@", Self.resultPattern)',
     handWrittenPattern: false,
   });
+});
+
+it('the iOS UI test keeps the no-result fallback and asserts it in the miss message', () => {
+  const swift = read('../ios-app/UITests/IOSAppUITests.swift');
+  expect({
+    fallback: swift.includes(
+      'match.exists ? match.label : "<no result rendered>"',
+    ),
+    missMessage: swift.includes('message.contains("<no result rendered>")'),
+  }).toEqual({ fallback: true, missMessage: true });
 });
