@@ -426,6 +426,12 @@ describe('createWebSocketTransport /login bootstrap', () => {
     const transport = createWebSocketTransport('ws://test');
     await nextTick();
     await nextTick();
+    const responses: PluginInvokeResponseHeader[] = [];
+    transport.subscribe((message) => {
+      if (message.header.type === 'INVOKE_RESPONSE') {
+        responses.push(message.header);
+      }
+    });
     for (const requestId of ['a', 'b', 'c']) {
       transport.send(
         MessageType.ENVELOPE,
@@ -440,6 +446,23 @@ describe('createWebSocketTransport /login bootstrap', () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(responses.map((header) => header.requestId)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(responses.map((header) => header.error?.code)).toEqual([
+      'TRANSPORT_ERROR',
+      'TRANSPORT_ERROR',
+      'TRANSPORT_ERROR',
+    ]);
+    const rejected =
+      'WebSocket disconnected before request could be sent (session login rejected)';
+    expect(responses.map((header) => header.error?.message)).toEqual([
+      rejected,
+      rejected,
+      rejected,
+    ]);
   });
 
   it('stays given up when the /login after a timed-out one throws', async () => {
