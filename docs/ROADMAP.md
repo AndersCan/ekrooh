@@ -14,7 +14,7 @@ Ekrooh starts an app and pauses it, so its author does not have to. When someone
 
 ## Now
 
-1. **Everyone runs one current version (M).** Ekrooh uses [mantaq](https://github.com/AndersCan/mantaq) for its connection state machine. First mantaq publishes, then Ekrooh releases on that version, then justus upgrades both at once. If mantaq has no new release, we use `@mantaq/core` 0.12.0.
+1. **Everyone runs one current version (M).** Ekrooh uses [mantaq](https://github.com/AndersCan/mantaq) for its connection state machine. First mantaq publishes, then Ekrooh releases on that version, then justus upgrades both at once.
 
    _Done when:_ an Ekrooh release uses the current `@mantaq/core`, the starter (`examples/vote`) pins that release, and justus on both shares a photo between two devices.
 
