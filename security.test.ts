@@ -445,6 +445,35 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect(templatePins).toEqual(workflowPins);
   });
 
+  it('the Play Store template uploads the bundle Gradle writes for its module', () => {
+    const file = 'templates/deploy/android-play-store.yml';
+    const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    const { env, jobs } = parseYaml(text);
+    const moduleName = env.ANDROID_MODULE.split(':').at(-1);
+    const settings = fs.readFileSync(
+      path.join(ROOT, 'settings.gradle'),
+      'utf8',
+    );
+    const [, folder] =
+      settings
+        .split('\n')
+        .find((line) => line.startsWith(`project("${env.ANDROID_MODULE}")`))
+        ?.match(/file\("([^"]+)"\)/) ?? [];
+    const bundle = `${folder}/build/outputs/bundle/release/${moduleName}-release.aab`;
+    expect(env.AAB_PATH).toBe(bundle);
+    // The artifact keeps the file's name, so the upload job takes it from AAB_PATH.
+    const upload = jobs.upload.steps.at(-1);
+    expect(upload.env).not.toHaveProperty('ANDROID_AAB_PATH');
+    expect(upload.run).toContain(
+      'export ANDROID_AAB_PATH="build/aab/${AAB_PATH##*/}"',
+    );
+    const fastfile = fs.readFileSync(
+      path.join(ROOT, 'templates/deploy/fastlane/Fastfile'),
+      'utf8',
+    );
+    expect(fastfile).toContain(`ENV.fetch("ANDROID_AAB_PATH", "${bundle}")`);
+  });
+
   it('the iOS job keeps the xcresult on failure, and the script writes it there', () => {
     const ios = workflowFiles().find(
       (w) => w.file === '.github/workflows/test.yml',
