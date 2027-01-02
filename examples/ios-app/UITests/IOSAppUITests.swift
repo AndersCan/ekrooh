@@ -41,6 +41,8 @@ final class IOSAppUITests: XCTestCase {
     let app = XCUIApplication()
     app.launch()
     XCTAssertTrue(app.buttons["Ping"].waitForExistence(timeout: 75))
+    invoke(app, "Ping", containing: "PING ok:", "Ping did not complete")
+
     var reported: [String] = []
     reportFailure = { reported.append($0) }
     defer { reportFailure = { XCTFail($0) } }
@@ -51,7 +53,7 @@ final class IOSAppUITests: XCTestCase {
     let message = reported.first ?? ""
     XCTAssertTrue(message.contains("Forced miss after"), message)
     XCTAssertTrue(message.contains("expected text rendered late: no"), message)
-    XCTAssertTrue(message.contains("<no result rendered>"), message)
+    XCTAssertTrue(message.contains("PING ok:"), message)
   }
   #endif
 
@@ -79,7 +81,7 @@ final class IOSAppUITests: XCTestCase {
 
     // Ping, Payload Echo and Roundtrip round-trips run in e2e/health.spec.ts.
     // A Simulator tap stalled inside XCUI's tap preparation, before the event
-    // was delivered (ekrooh#688), so they are not repeated here.
+    // was delivered (ekrooh#688), so this test does not repeat them.
 
     invoke(
       app, "Storage permission", containing: "Storage permission: storage=granted",
@@ -115,9 +117,9 @@ final class IOSAppUITests: XCTestCase {
   }
 
   /// Every line examples/web/main.web.ts puts in `$lastResult`. A button's own
-  /// label ("Storage permission") does not match.
+  /// label ("Storage permission") does not match. An error text may span lines.
   private static let resultPattern =
-    "(PING|PAYLOAD|ROUNDTRIP|Storage permission|Media pick|Media capture)( ok| failed|:).*"
+    "(PING|PAYLOAD|ROUNDTRIP|Storage permission|Media pick|Media capture)( ok| failed|:)(.|[\r\n])*"
 
   /// The reference app renders the most recent invoke outcome in a
   /// <p class="text-sm text-gray-700">. Capture that text so a failed wait
