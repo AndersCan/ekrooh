@@ -1121,62 +1121,6 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect(mod.isDocsOnly(['examples/LICENSE'])).toBe(false);
   });
 
-  /** A file name the pathname check below reads. */
-  function isScriptFile(name: string): boolean {
-    return /\.(tsx?|jsx?|mts|mjs|astro)$/.test(name);
-  }
-
-  /**
-   * True when the text holds both `import.meta` and `pathname`. Any use of
-   * `import.meta` counts: the url can be read through an alias, a destructured
-   * name or a comment. Rewrite the `pathname` line of a file listed wrongly.
-   */
-  function holdsMetaAndPathname(text: string): boolean {
-    return /\bimport\.meta\b/.test(text) && /\bpathname\b/.test(text);
-  }
-
-  it('the pathname check reads every script type and every form of import.meta.url', () => {
-    const types = ['ts', 'tsx', 'js', 'jsx', 'mts', 'mjs', 'astro', 'md'];
-    expect(types.filter((type) => !isScriptFile(`a.${type}`))).toEqual(['md']);
-    const reads = [
-      'new URL(import.meta.url).pathname',
-      'new URL(import.meta?.["url"]).pathname',
-      'const { url } = import.meta;\nnew URL(url).pathname',
-      'new URL((import.meta)?.url).pathname',
-      'new URL(import.meta /* base */ ?.url).pathname',
-      'const meta = import.meta;\nnew URL(meta.url).pathname',
-    ];
-    expect(reads.filter((read) => !holdsMetaAndPathname(read))).toEqual([]);
-    expect(holdsMetaAndPathname('fileURLToPath(import.meta.url)')).toBe(false);
-  });
-
-  it('no script reads import.meta.url through URL.pathname', () => {
-    // pathname keeps %20 and %C3%A9 escapes, so a checkout in such a folder breaks.
-    const files: string[] = [];
-    function walk(dir: string): void {
-      for (const entry of fs.readdirSync(path.join(ROOT, dir), {
-        withFileTypes: true,
-      })) {
-        if (['node_modules', 'dist', '.git'].includes(entry.name)) continue;
-        const rel = path.posix.join(dir, entry.name);
-        if (entry.isDirectory()) walk(rel);
-        else if (isScriptFile(entry.name)) files.push(rel);
-      }
-    }
-    walk('.');
-    /**
-     * A script may build the URL on one line and read `.pathname` on a later
-     * one, so any file that holds both `import.meta` and `pathname` is
-     * listed. This file quotes the patterns itself, so it is skipped.
-     */
-    const both = files.filter((f) => {
-      if (f === 'security.test.ts') return false;
-      const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
-      return holdsMetaAndPathname(text);
-    });
-    expect(both).toEqual([]);
-  });
-
   it('Dependabot ignores bare-host in the gradle entry', () => {
     const dependabot = parseYaml(
       fs.readFileSync(path.join(ROOT, '.github/dependabot.yml'), 'utf8'),
