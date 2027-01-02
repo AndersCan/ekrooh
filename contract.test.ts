@@ -352,6 +352,18 @@ describe('public API snapshot', () => {
         'export declare const A: number,\n  module: string,\n  type: string;',
         'declare const A: number,\nmodule: string,\ntype: string;\nexport { A, module, type };',
       ],
+      // A name that only starts like a keyword.
+      ...['type$', 'module$', 'declare$', 'constü'].map(
+        (name): [string, string] => [
+          `export declare const A: number,\n  ${name}: string,\n  B: 1;`,
+          `declare const A: number,\n${name}: string,\nB: 1;\nexport { A, B, ${name} };`,
+        ],
+      ),
+      // Names outside ASCII are kept whole.
+      [
+        'export declare const café: 1, Ñ: 2;\nexport declare function größe(): void;\nexport type Ünit = 1;',
+        'declare const café: 1, Ñ: 2;\ndeclare function größe(): void;\ntype Ünit = 1;\nexport type { Ünit };\nexport { café, größe, Ñ };',
+      ],
       // No `;`: the next line starts a statement.
       [
         'export declare const A: number\ntype B = string',

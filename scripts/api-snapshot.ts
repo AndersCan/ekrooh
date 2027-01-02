@@ -130,14 +130,15 @@ const LOCAL_EXPORT_RE = /export\s*(type\s*)?\{([^}]*)\}(?!\s*from);?/g;
  * Matched on `topLevelText`, so a namespace member never matches.
  */
 const INLINE_EXPORT_RE =
-  /(?<![\w$.])export\s+(?=(?:declare\s+)?(?:abstract\s+)?(const\s+enum|enum|type|interface|const|let|var|function|class|namespace|module)\s+([A-Za-z_$][\w$]*))/g;
+  /(?<![\p{ID_Continue}$.])export\s+(?=(?:declare\s+)?(?:abstract\s+)?(const\s+enum|enum|type|interface|const|let|var|function|class|namespace|module)\s+([\p{ID_Start}_$][\p{ID_Continue}$]*))/gu;
 /**
  * Where a `const`/`let`/`var` statement ends: `;`, or a line starting the next
  * statement. `type`, `module` and the like are also legal names, so one that
  * is followed by `:`, `=`, `,`, `;` or the end is a declarator, not a start.
+ * `$` and non-ASCII letters continue a name, so `type$` is no keyword.
  */
 const STATEMENT_END_RE =
-  /;|\n\s*(?:(?:export|import|const|enum|interface|let|var|function|class)\b|(?:declare|abstract|type|namespace|module)\b(?!\s*(?:[:=,;]|$)))/;
+  /;|\n\s*(?:(?:export|import|const|enum|interface|let|var|function|class)(?![\p{ID_Continue}$])|(?:declare|abstract|type|namespace|module)(?![\p{ID_Continue}$])(?!\s*(?:[:=,;]|$)))/u;
 const CLOSERS: Record<string, string> = {
   '{': '}',
   '(': ')',
@@ -207,7 +208,10 @@ export function inlineExports(text: string): InlineExport[] {
     const [declarators] = rest.split(STATEMENT_END_RE, 1);
     const names = declarators
       .split(',')
-      .flatMap((part) => /^\s*([A-Za-z_$][\w$]*)/.exec(part)?.[1] ?? []);
+      .flatMap(
+        (part) =>
+          /^\s*([\p{ID_Start}_$][\p{ID_Continue}$]*)/u.exec(part)?.[1] ?? [],
+      );
     return { start, end, names, typeOnly: false };
   });
 }
