@@ -13,9 +13,10 @@ description: Unit, type, integration, and native end-to-end tests.
   a management server, asserting per-instance isolation + lifecycle
   (`npm run test:e2e:harness`).
 - **Native end-to-end** — `npm run test:ios` runs the Swift host's XCTest suite
-  plus a UI test on the iOS simulator (discovery list, Ping / Payload Echo /
-  Roundtrip / Storage permission); the Android emulator job runs the
-  `ReferenceJourneyTest` WebView journey.
+  plus a UI test on the iOS simulator (discovery list, Storage permission,
+  camera fallback); the Android emulator job runs the `ReferenceJourneyTest`
+  WebView journey. `e2e/health.spec.ts` checks the Ping, Payload Echo and
+  Roundtrip answers in a browser.
 - **Host invariants** — `security.android.test.ts` and
   `security.apple.test.ts` read the host sources and manifests for the
   `docs/security.md` §5 invariants; `error-codes-parity.test.ts` checks that
