@@ -43,7 +43,7 @@ env:
   # --- EDIT: app identity ----------------------------------------------------
   APPLICATION_ID: to.holepunch.bare.android # must already exist in Play Console
   ANDROID_MODULE: ':examples:android-app' # gradle path of your app module (e.g. ":app")
-  AAB_PATH: examples/android-app/build/outputs/bundle/release/app-release.aab
+  AAB_PATH: examples/android-app/build/outputs/bundle/release/android-app-release.aab # Gradle names it <last part of ANDROID_MODULE>-release.aab
 
 jobs:
   build:
@@ -146,10 +146,10 @@ jobs:
         env:
           TRACK: ${{ inputs.track }}
           APPLICATION_ID: ${{ env.APPLICATION_ID }}
-          ANDROID_AAB_PATH: build/aab/app-release.aab
           SERVICE_ACCOUNT_JSON: ${{ secrets.SERVICE_ACCOUNT_JSON }}
           PLAY_ROLLOUT_FRACTION: ${{ vars.PLAY_ROLLOUT_FRACTION }}
         run: |
+          export ANDROID_AAB_PATH="build/aab/${AAB_PATH##*/}" # the file the build job uploaded
           case "$TRACK" in
             internal|production) bundle exec fastlane android "$TRACK" ;;
             *) echo "unknown track: $TRACK" >&2; exit 1 ;;

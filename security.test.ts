@@ -445,6 +445,35 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect(templatePins).toEqual(workflowPins);
   });
 
+  it('the Play Store template uploads the bundle Gradle writes for its module', () => {
+    const file = 'templates/deploy/android-play-store.yml';
+    const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    const { env, jobs } = parseYaml(text);
+    const moduleName = env.ANDROID_MODULE.split(':').at(-1);
+    const settings = fs.readFileSync(
+      path.join(ROOT, 'settings.gradle'),
+      'utf8',
+    );
+    const [, folder] =
+      settings
+        .split('\n')
+        .find((line) => line.startsWith(`project("${env.ANDROID_MODULE}")`))
+        ?.match(/file\("([^"]+)"\)/) ?? [];
+    const bundle = `${folder}/build/outputs/bundle/release/${moduleName}-release.aab`;
+    expect(env.AAB_PATH).toBe(bundle);
+    // The artifact keeps the file's name, so the upload job takes it from AAB_PATH.
+    const upload = jobs.upload.steps.at(-1);
+    expect(upload.env).not.toHaveProperty('ANDROID_AAB_PATH');
+    expect(upload.run).toContain(
+      'export ANDROID_AAB_PATH="build/aab/${AAB_PATH##*/}"',
+    );
+    const fastfile = fs.readFileSync(
+      path.join(ROOT, 'templates/deploy/fastlane/Fastfile'),
+      'utf8',
+    );
+    expect(fastfile).toContain(`ENV.fetch("ANDROID_AAB_PATH", "${bundle}")`);
+  });
+
   it('the iOS job keeps the xcresult on failure, and the script writes it there', () => {
     const ios = workflowFiles().find(
       (w) => w.file === '.github/workflows/test.yml',
@@ -477,8 +506,10 @@ describe('CI and release invariants (docs/security.md §6)', () => {
       'rmSync(resultBundle, { recursive: true, force: true });',
     );
     // xcodebuild refuses an existing bundle, so the old one goes first.
-    const order = ['rmSync(resultBundle,', "execFileSync(\n    'xcodebuild',"];
-    const [removed, built] = order.map((call) => script.indexOf(call));
+    // Comments are blanked, so a call quoted in one does not count.
+    const code = script.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+    const removed = code.search(/^ *rmSync\(resultBundle,/m);
+    const built = code.search(/^ *execFileSync\(\s*'xcodebuild',/m);
     expect(removed).toBeGreaterThan(-1);
     expect(built).toBeGreaterThan(removed);
   });
@@ -1090,62 +1121,6 @@ describe('CI and release invariants (docs/security.md §6)', () => {
     expect(mod.isDocsOnly(['.github/workflows/test.yml'])).toBe(false);
     expect(mod.isDocsOnly(['apps/docs/astro.config.mjs'])).toBe(false);
     expect(mod.isDocsOnly(['examples/LICENSE'])).toBe(false);
-  });
-
-  /** A file name the pathname check below reads. */
-  function isScriptFile(name: string): boolean {
-    return /\.(tsx?|jsx?|mts|mjs|astro)$/.test(name);
-  }
-
-  /**
-   * True when the text holds both `import.meta` and `pathname`. Any use of
-   * `import.meta` counts: the url can be read through an alias, a destructured
-   * name or a comment. Rewrite the `pathname` line of a file listed wrongly.
-   */
-  function holdsMetaAndPathname(text: string): boolean {
-    return /\bimport\.meta\b/.test(text) && /\bpathname\b/.test(text);
-  }
-
-  it('the pathname check reads every script type and every form of import.meta.url', () => {
-    const types = ['ts', 'tsx', 'js', 'jsx', 'mts', 'mjs', 'astro', 'md'];
-    expect(types.filter((type) => !isScriptFile(`a.${type}`))).toEqual(['md']);
-    const reads = [
-      'new URL(import.meta.url).pathname',
-      'new URL(import.meta?.["url"]).pathname',
-      'const { url } = import.meta;\nnew URL(url).pathname',
-      'new URL((import.meta)?.url).pathname',
-      'new URL(import.meta /* base */ ?.url).pathname',
-      'const meta = import.meta;\nnew URL(meta.url).pathname',
-    ];
-    expect(reads.filter((read) => !holdsMetaAndPathname(read))).toEqual([]);
-    expect(holdsMetaAndPathname('fileURLToPath(import.meta.url)')).toBe(false);
-  });
-
-  it('no script reads import.meta.url through URL.pathname', () => {
-    // pathname keeps %20 and %C3%A9 escapes, so a checkout in such a folder breaks.
-    const files: string[] = [];
-    function walk(dir: string): void {
-      for (const entry of fs.readdirSync(path.join(ROOT, dir), {
-        withFileTypes: true,
-      })) {
-        if (['node_modules', 'dist', '.git'].includes(entry.name)) continue;
-        const rel = path.posix.join(dir, entry.name);
-        if (entry.isDirectory()) walk(rel);
-        else if (isScriptFile(entry.name)) files.push(rel);
-      }
-    }
-    walk('.');
-    /**
-     * A script may build the URL on one line and read `.pathname` on a later
-     * one, so any file that holds both `import.meta` and `pathname` is
-     * listed. This file quotes the patterns itself, so it is skipped.
-     */
-    const both = files.filter((f) => {
-      if (f === 'security.test.ts') return false;
-      const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
-      return holdsMetaAndPathname(text);
-    });
-    expect(both).toEqual([]);
   });
 
   it('Dependabot ignores bare-host in the gradle entry', () => {

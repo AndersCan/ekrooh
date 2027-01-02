@@ -231,6 +231,162 @@ esac
   });
 });
 
+describe('the pathname check: no script reads a file address through URL.pathname', () => {
+  /** A file name the check reads. */
+  function isScriptFile(name: string): boolean {
+    return /\.([cm]?[jt]sx?|mdx|astro)$/.test(name);
+  }
+
+  /** `import.meta`, also with spaces or line breaks around the dot. */
+  const IMPORT_META = /\bimport\s*\.\s*meta\b/;
+
+  /**
+   * The text with its comments blanked. A `//` counts only after a space, so
+   * a URL such as `'http://x'` keeps the text after it.
+   */
+  function blankComments(text: string): string {
+    let out = '';
+    let rest = text;
+    for (let start = rest.indexOf('/*'); start >= 0;) {
+      out += rest.slice(0, start) + ' ';
+      const end = rest.indexOf('*/', start + 2);
+      rest = end < 0 ? '' : rest.slice(end + 2);
+      start = rest.indexOf('/*');
+    }
+    const lines = (out + rest).split('\n');
+    const kept = lines.map((line) => line.replace(/(^|\s)\/\/.*$/, '$1'));
+    return kept.join('\n');
+  }
+
+  /** The arguments of a call, from the text that follows its `(`. */
+  function callArguments(text: string): string {
+    let depth = 1;
+    let end = 0;
+    while (end < text.length && depth > 0) {
+      if (text[end] === '(') depth++;
+      else if (text[end] === ')') depth--;
+      end++;
+    }
+    return text.slice(0, end - 1);
+  }
+
+  /**
+   * True when the text builds a URL whose base is not written out. The base is
+   * the last argument; `'http://localhost'` is written out, a variable is not,
+   * since it may hold an `import.meta.url` read in another file.
+   */
+  function buildsUnknownUrl(text: string): boolean {
+    const calls = text.matchAll(/\b(?:new\s+(?:\w+\.)?URL|URL\.parse)\s*\(/g);
+    return [...calls].some((call) => {
+      const args = callArguments(text.slice(call.index + call[0].length));
+      return !/(["'`])[a-z][a-z\d+.-]*:[^"'`]*\1[\s,]*$/i.test(args);
+    });
+  }
+
+  /**
+   * True when the text holds `pathname` beside `import.meta` or beside a URL
+   * built from an address that is not written out. Rewrite the `pathname` line
+   * of a file listed wrongly.
+   */
+  function mayReadFilePathname(text: string): boolean {
+    if (!/\bpathname\b/.test(text)) return false;
+    const code = blankComments(text);
+    return IMPORT_META.test(code) || buildsUnknownUrl(code);
+  }
+
+  /**
+   * The files under `root` the check lists. Git names them, so a committed
+   * file is read in any folder and ignored build output is not. Git does not
+   * follow a link to a folder, so the link itself is listed.
+   */
+  function pathnameOffenders(root: string): string[] {
+    const listed = execFileSync(
+      'git',
+      ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+      { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    );
+    return listed.split('\0').filter((file) => {
+      // Skipped because this file quotes the patterns, and a worktree may link node_modules.
+      if (['', 'security.e2e.test.ts'].includes(file)) return false;
+      if (path.basename(file) === 'node_modules') return false;
+      const stat = fs.statSync(path.join(root, file), {
+        throwIfNoEntry: false,
+      });
+      // A trailing slash is a nested checkout, not a link.
+      if (stat?.isDirectory()) return !file.endsWith('/');
+      if (!stat || !isScriptFile(file)) return false;
+      return mayReadFilePathname(
+        fs.readFileSync(path.join(root, file), 'utf8'),
+      );
+    });
+  }
+
+  it('reads every script type', () => {
+    const types = 'ts tsx js jsx mts mjs cts cjs mdx astro md'.split(' ');
+    expect(types.filter((type) => !isScriptFile(`a.${type}`))).toEqual(['md']);
+  });
+
+  it('sees every form of import.meta.url', () => {
+    const reads = [
+      'new URL(import.meta.url).pathname',
+      'new URL(import.meta?.["url"]).pathname',
+      'const { url } = import.meta;\nnew URL(url).pathname',
+      'new URL((import.meta)?.url).pathname',
+      'new URL(import.meta /* base */ ?.url).pathname',
+      'const meta = import.meta;\nnew URL(meta.url).pathname',
+      'const { pathname } = Object(import /* base */ .meta.url)',
+      'const { pathname } = Object(import\n.meta.url)',
+      'const { pathname } = Object(import. // base\nmeta.url)',
+    ];
+    expect(reads.filter((read) => !mayReadFilePathname(read))).toEqual([]);
+    expect(mayReadFilePathname('fileURLToPath(import.meta.url)')).toBe(false);
+  });
+
+  it('sees a pathname read from an address that is not written out', () => {
+    const unknown = [
+      "import { base } from './base.ts';\nnew URL(base).pathname",
+      "const { pathname } = new URL('./a', base);",
+      'URL.parse(base)?.pathname',
+      'new URL(String(base)).pathname',
+    ];
+    expect(unknown.filter((read) => !mayReadFilePathname(read))).toEqual([]);
+    const known = [
+      "new URL('https://app.example/a').pathname",
+      "new URL(request.url, 'http://localhost').pathname",
+      'new URL(`http://${host}/a`).pathname',
+      'location.pathname',
+      'new URL(base).href',
+    ];
+    expect(known.filter(mayReadFilePathname)).toEqual([]);
+  });
+
+  it('lists a committed file in a nested dist folder, and a linked folder', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pathname-'));
+    try {
+      const read = 'new URL(import.meta.url).pathname;\n';
+      for (const folder of ['scripts/dist', 'dist']) {
+        fs.mkdirSync(path.join(dir, folder), { recursive: true });
+        fs.writeFileSync(path.join(dir, folder, 'bad.mts'), read);
+      }
+      fs.writeFileSync(path.join(dir, '.gitignore'), 'dist/\n');
+      fs.symlinkSync('dist', path.join(dir, 'scripts/linked'));
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      execFileSync('git', ['add', '-f', 'scripts'], { cwd: dir });
+      expect(pathnameOffenders(dir)).toEqual([
+        'scripts/dist/bad.mts',
+        'scripts/linked',
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('this repo has none', () => {
+    // pathname keeps %20 and %C3%A9 escapes, so a checkout in such a folder breaks.
+    expect(pathnameOffenders(ROOT)).toEqual([]);
+  });
+});
+
 describe('SwiftPM zip is the verified prebuild (verify-spm-binary)', () => {
   /** A temp dir with a prebuild at expected/ and an unpacked zip at unpacked/. */
   function fixture(): { root: string; expected: string; unpacked: string } {
