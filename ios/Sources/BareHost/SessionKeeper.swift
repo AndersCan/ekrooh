@@ -29,9 +29,10 @@ final class SessionKeeper: NSObject {
   /// cookies. Calls `completion` on the main queue: `nil` when the backend gave no session.
   static func start(
     store: WKHTTPCookieStore, origin: URL, code: String,
+    configuration: URLSessionConfiguration = SessionKeeper.loginConfiguration(),
     completion: @escaping (SessionKeeper?) -> Void
   ) {
-    logIn(origin: origin, code: code) { cookie in
+    logIn(origin: origin, code: code, configuration: configuration) { cookie in
       DispatchQueue.main.async {
         guard let cookie else { return completion(nil) }
         let keeper = SessionKeeper(store: store, cookie: cookie)
@@ -57,19 +58,29 @@ final class SessionKeeper: NSObject {
     putCookie(done: {})
   }
 
-  /// Trades the one-time login code for the session cookie. `nil` when the backend refuses it.
-  ///
-  /// It waits as long as the backend needs. The code is used up as soon as the backend reads it,
-  /// so giving up on a slow answer loses the session. The page comes from the same backend.
-  private static func logIn(origin: URL, code: String, completion: @escaping (HTTPCookie?) -> Void) {
-    let noLimit = TimeInterval(Int32.max)
-    var request = URLRequest(url: origin.appendingPathComponent("login"), timeoutInterval: noLimit)
+  /// How long `/login` may take. The backend has read the one-time code by then, so a slower
+  /// answer is lost; a page that never loads is worse, so the page loads without the session.
+  static let loginTimeout: TimeInterval = 30
+
+  /// The login's session settings: the timeout, and no proxy (the backend is in this app, and a
+  /// proxy set on the phone must not see the code).
+  static func loginConfiguration() -> URLSessionConfiguration {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.timeoutIntervalForRequest = loginTimeout
+    configuration.timeoutIntervalForResource = loginTimeout
+    configuration.connectionProxyDictionary = [:]
+    return configuration
+  }
+
+  /// Trades the one-time login code for the session cookie. `nil` when the backend refuses it,
+  /// does not answer in time, or cannot be reached.
+  private static func logIn(
+    origin: URL, code: String, configuration: URLSessionConfiguration,
+    completion: @escaping (HTTPCookie?) -> Void
+  ) {
+    var request = URLRequest(url: origin.appendingPathComponent("login"), timeoutInterval: loginTimeout)
     request.httpMethod = "POST"
     request.httpBody = Data(code.utf8)
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.timeoutIntervalForRequest = noLimit
-    // The backend is in this app: a proxy set on the phone must not see the code.
-    configuration.connectionProxyDictionary = [:]
     let session = URLSession(configuration: configuration)
     session.dataTask(with: request) { _, answer, error in
       session.finishTasksAndInvalidate()
@@ -108,6 +119,15 @@ func lastingSessionCookie(headers: [String: String], origin: URL, now: Date) -> 
   properties[.discard] = nil
   properties[.expires] = now.addingTimeInterval(sessionCookieLifetime)
   return HTTPCookie(properties: properties)
+}
+
+/// Whether the navigation must first get the session cookie back: an allowed main-frame load of
+/// the app's own page. Other loads (subframes, other origins, refused ones) do not need it.
+func needsSessionCookieBeforeLoad(
+  decision: BareNavigationDecision, isMainFrame: Bool, url: URL?, policy: BareNavigationPolicy
+) -> Bool {
+  guard decision == .allow, isMainFrame, let url else { return false }
+  return policy.isAppURL(url)
 }
 
 /// The page gets the one-time login code only when the app itself has not logged in.

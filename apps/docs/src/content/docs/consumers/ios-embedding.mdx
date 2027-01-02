@@ -65,10 +65,13 @@ uses exactly these):
    `handoff.json`; it accepts only a `http://127.0.0.1:<port>` origin and a
    base64url nonce, and deletes the file as it reads it.
 5. **`BareWebHost.load(handoff, in: webView, delegate: delegate)`** confines
-   the delegate to the handoff's origin, adds an origin-guarded, main-frame
-   only `WKUserScript` at document start that sets
-   `window.__ekrooh = { bootstrap }` and `window.BareShell`, loads
-   `/index.html`, and removes the script once that page has loaded.
+   the delegate to the handoff's origin, logs in with the handoff's code
+   (waiting up to 30 s), and stores the session cookie in WebKit's store. It
+   adds an origin-guarded, main-frame only `WKUserScript` at document start
+   that sets `window.__ekrooh = {}` when the login worked, or
+   `window.__ekrooh = { bootstrap }` only when it failed, and
+   `window.BareShell`. Then it loads `/index.html` and removes the script once
+   that page has loaded.
 
 Host plugins register on a `HostPluginRegistry` and are served by a
 `HostIpcCoordinator`. A user-mediated handler (a picker, a permission prompt)

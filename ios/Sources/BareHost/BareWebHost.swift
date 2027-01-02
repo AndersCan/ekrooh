@@ -313,7 +313,9 @@ open class BareNavigationDelegate: NSObject, WKNavigationDelegate {
       isLinkActivated: navigationAction.navigationType == .linkActivated
     )
     // WebKit may have lost the session cookie: put it back before the app's page loads.
-    if decision == .allow, isMainFrame, let url, policy.isAppURL(url), let keeper {
+    if needsSessionCookieBeforeLoad(
+      decision: decision, isMainFrame: isMainFrame, url: url, policy: policy), let keeper
+    {
       keeper.putCookie { decisionHandler(.allow) }
       return
     }
