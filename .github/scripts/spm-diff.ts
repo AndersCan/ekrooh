@@ -7,7 +7,7 @@ const XCFRAMEWORK = 'BareKit.xcframework';
 /**
  * relative path → 'sha256 mode', 'dir', or 'symlink -> <target>' for every
  * entry under dir. Symlink targets are compared, so a re-pointed link is a
- * diff. A file's permission bits (octal, e.g. 644) are part of its entry, so
+ * diff. A file's mode bits (octal, e.g. 644, setuid included) are part of its entry, so
  * a mode change with identical bytes is a diff too.
  */
 export function tree(dir: string): Map<string, string> {
@@ -26,7 +26,7 @@ export function tree(dir: string): Map<string, string> {
         const hash = createHash('sha256')
           .update(readFileSync(abs))
           .digest('hex');
-        const mode = (stat.mode & 0o777).toString(8);
+        const mode = (stat.mode & 0o7777).toString(8);
         out.set(child, `${hash} ${mode}`);
       }
     }
