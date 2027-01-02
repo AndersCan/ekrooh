@@ -56,7 +56,7 @@ case "$url" in
   *"/upload?"*) echo 3f2a1b4c-0000-4000-8000-000000000001; exit 0 ;;
   *"/status?"*)
     [ -z "${FAIL_STATUS:-}" ] || exit 56
-    echo '{"deploymentState":"VALIDATING"}'
+    if [ -n "${STATUS_BODY+x}" ]; then printf '%s\n' "$STATUS_BODY"; else echo '{"deploymentState":"VALIDATING"}'; fi
     exit 0
     ;;
 esac
@@ -116,5 +116,22 @@ grep -q '3f2a1b4c-0000-4000-8000-000000000001' "$ERR" ||
 grep -q 'before re-running' "$ERR" ||
   fail "central status-failure message does not tell the operator to check the deployment before re-running"
 ok "central status failure names deployment 3f2a1b4c-0000-4000-8000-000000000001 and says what to do"
+
+# Case 4: a 200 status that is not JSON, empty, or has no state must die with the
+# same Portal message, not a jq error or a bare state error.
+for body in '<html>503</html>' '' '{}'; do
+  : >"$WORK/calls.log"
+  ERR="$WORK/central-body.err"
+  if STATUS_BODY="$body" SONATYPE_USERNAME=u SONATYPE_PASSWORD=p "$SCRIPT" central "$OUT" bare-host 1.0.0 >/dev/null 2>"$ERR"; then
+    fail "central should fail when the status body is '$body'"
+  fi
+  grep -q '3f2a1b4c-0000-4000-8000-000000000001' "$ERR" ||
+    fail "central status body '$body': message does not name the deployment id"
+  grep -q 'Check it in the Central Portal' "$ERR" ||
+    fail "central status body '$body': message does not say to check the Portal"
+  grep -q 'before re-running' "$ERR" ||
+    fail "central status body '$body': message does not say to check before re-running"
+done
+ok "central non-JSON, empty and state-less status bodies die with the Portal check message"
 
 echo "publish-maven.sh uploads: all checks passed"

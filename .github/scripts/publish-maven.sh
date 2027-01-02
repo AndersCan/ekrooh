@@ -139,6 +139,7 @@ central() {
   [ -n "${SONATYPE_USERNAME:-}" ] && [ -n "${SONATYPE_PASSWORD:-}" ] ||
     die "SONATYPE_USERNAME / SONATYPE_PASSWORD are not set"
   local token hdr id state body
+  local recheck="Check it in the Central Portal and wait for it or drop it before re-running: a re-run uploads a new bundle until repo1.maven.org serves the POM"
   token="$(printf '%s:%s' "$SONATYPE_USERNAME" "$SONATYPE_PASSWORD" | base64 | tr -d '\n')"
   hdr="$(auth_header_file "Authorization: Bearer $token")"
   # shellcheck disable=SC2064
@@ -150,8 +151,9 @@ central() {
   # Validation plus publishing usually takes a few minutes; allow 40.
   for _ in $(seq 1 160); do
     body="$(curl -fsS -X POST -H @"$hdr" "$CENTRAL/status?id=$id")" ||
-      die "Central Portal deployment $id: status check failed. Check it in the Central Portal and wait for it or drop it before re-running: a re-run uploads a new bundle until repo1.maven.org serves the POM"
-    state="$(jq -r '.deploymentState' <<<"$body")"
+      die "Central Portal deployment $id: status check failed. $recheck"
+    # A body that is not JSON, or has no state, yields an empty state.
+    state="$(jq -r '.deploymentState // empty' <<<"$body" 2>/dev/null || true)"
     case "$state" in
       PUBLISHING | PUBLISHED)
         echo "Central Portal deployment $id: $state (repo1.maven.org can take about 30 minutes to sync)"
@@ -162,10 +164,10 @@ central() {
         die "Central Portal deployment $id failed validation"
         ;;
       PENDING | VALIDATING | VALIDATED) sleep 15 ;;
-      *) die "unexpected deployment state '$state'" ;;
+      *) die "Central Portal deployment $id: status response has no known state ('$state'). $recheck" ;;
     esac
   done
-  die "Central Portal deployment $id did not publish within 40 minutes (state $state). Check it in the Central Portal and wait for it or drop it before re-running: a re-run uploads a new bundle until repo1.maven.org serves the POM"
+  die "Central Portal deployment $id did not publish within 40 minutes (state $state). $recheck"
 }
 
 github() {

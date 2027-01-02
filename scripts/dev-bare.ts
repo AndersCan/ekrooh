@@ -1,6 +1,7 @@
 import { context } from 'esbuild';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { createRestartScheduler } from './dev-bare/restart-scheduler.ts';
 
 const outFile = 'core/main.core.gen.js';
 /** The dev backend (`mode=dev`: auth off, port 8080) still refuses page
@@ -15,10 +16,8 @@ const require = createRequire(import.meta.url);
 const bareExecutable: string = require('bare-runtime')();
 
 let bareProcess: ChildProcess | undefined;
-let restartTimer: NodeJS.Timeout | undefined;
 let shuttingDown = false;
 let restartChain = Promise.resolve();
-let lastRestartAt = 0;
 
 function log(message: string): void {
   console.log(`[dev:bare] ${message}`);
@@ -66,15 +65,14 @@ async function startBare(): Promise<void> {
   });
 }
 
-function scheduleRestart(): void {
-  const now = Date.now();
-  if (now - lastRestartAt < 1000) return;
-  if (restartTimer) clearTimeout(restartTimer);
-  restartTimer = setTimeout(() => {
-    lastRestartAt = Date.now();
+const restartScheduler = createRestartScheduler<NodeJS.Timeout>({
+  restart: () => {
     restartChain = restartChain.then(() => startBare());
-  }, 50);
-}
+  },
+  now: () => Date.now(),
+  setTimer: ({ callback, ms }) => setTimeout(callback, ms),
+  clearTimer: (timer) => clearTimeout(timer),
+});
 
 async function main(): Promise<void> {
   const buildContext = await context({
@@ -91,7 +89,7 @@ async function main(): Promise<void> {
         setup(build) {
           build.onEnd((result) => {
             if (result.errors.length === 0) {
-              scheduleRestart();
+              restartScheduler.schedule();
             } else {
               log('Build failed; skipping Bare restart.');
             }
@@ -110,7 +108,6 @@ async function main(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     log('Shutting down...');
-    if (restartTimer) clearTimeout(restartTimer);
     await stopBare();
     await buildContext.dispose();
     process.exit(0);
