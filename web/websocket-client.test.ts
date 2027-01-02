@@ -298,7 +298,98 @@ describe('createWebSocketTransport /login bootstrap', () => {
     lastSocket().open();
     expect(lastSocket().url).toBe('ws://test');
     ping('connected');
+    // 'again' rode the restarted login: flushed on open, then 'connected'.
+    expect(lastSocket().sent).toHaveLength(2);
+  });
+
+  it('a request sent after a slow /login gave up rides the restarted login and gets its answer', async () => {
+    vi.stubGlobal('window', { __ekrooh: { bootstrap: 'one-time-nonce' } });
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<Response>(() => {}))
+      .mockImplementation(async () => ({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const transport = createWebSocketTransport({
+      url: 'ws://test',
+      loginTimeoutMs: 10,
+    });
+    const headers: PluginInvokeResponseHeader[] = [];
+    transport.subscribe((message) => headers.push(message.header as never));
+
+    await transport.ready?.();
+    transport.send(
+      MessageType.ENVELOPE,
+      {
+        type: 'INVOKE_REQUEST',
+        pluginId: 'core.health',
+        event: 'health.ping',
+        requestId: 'discover',
+      },
+      null,
+    );
+    await nextTick();
+    await nextTick();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    lastSocket().open();
+    lastSocket().message(
+      protocol.encode(
+        MessageType.ENVELOPE,
+        {
+          type: 'INVOKE_RESPONSE',
+          pluginId: 'core.health',
+          event: 'health.ping',
+          requestId: 'discover',
+          result: { message: 'pong' },
+        },
+        null,
+      ),
+    );
     expect(lastSocket().sent).toHaveLength(1);
+    expect(headers).toHaveLength(1);
+    expect(headers[0]).toMatchObject({ requestId: 'discover' });
+    expect(headers[0].error).toBeUndefined();
+  });
+
+  it('fails a request that rode a restarted login once when that login times out too, and posts no further /login', async () => {
+    vi.stubGlobal('window', { __ekrooh: { bootstrap: 'one-time-nonce' } });
+    const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const transport = createWebSocketTransport({
+      url: 'ws://test',
+      loginTimeoutMs: 10,
+    });
+    const headers: PluginInvokeResponseHeader[] = [];
+    transport.subscribe((message) => headers.push(message.header as never));
+
+    await transport.ready?.();
+    transport.send(
+      MessageType.ENVELOPE,
+      {
+        type: 'INVOKE_REQUEST',
+        pluginId: 'core.health',
+        event: 'health.ping',
+        requestId: 'again',
+      },
+      null,
+    );
+    // Held while the restarted login is pending, not failed at once.
+    expect(headers).toHaveLength(0);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(headers).toHaveLength(1);
+    expect(headers[0]).toMatchObject({
+      requestId: 'again',
+      error: { code: 'TRANSPORT_ERROR' },
+    });
+    expect(headers[0].error?.message).toContain('session login timed out');
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(headers).toHaveLength(1);
+    expect(FakeWebSocket.instances).toHaveLength(0);
   });
 
   it('does not start over on the next request after the socket gave up', async () => {
@@ -335,6 +426,12 @@ describe('createWebSocketTransport /login bootstrap', () => {
     const transport = createWebSocketTransport('ws://test');
     await nextTick();
     await nextTick();
+    const responses: PluginInvokeResponseHeader[] = [];
+    transport.subscribe((message) => {
+      if (message.header.type === 'INVOKE_RESPONSE') {
+        responses.push(message.header);
+      }
+    });
     for (const requestId of ['a', 'b', 'c']) {
       transport.send(
         MessageType.ENVELOPE,
@@ -349,6 +446,23 @@ describe('createWebSocketTransport /login bootstrap', () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(responses.map((header) => header.requestId)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(responses.map((header) => header.error?.code)).toEqual([
+      'TRANSPORT_ERROR',
+      'TRANSPORT_ERROR',
+      'TRANSPORT_ERROR',
+    ]);
+    const rejected =
+      'WebSocket disconnected before request could be sent (session login rejected)';
+    expect(responses.map((header) => header.error?.message)).toEqual([
+      rejected,
+      rejected,
+      rejected,
+    ]);
   });
 
   it('stays given up when the /login after a timed-out one throws', async () => {

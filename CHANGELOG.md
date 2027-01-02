@@ -49,7 +49,7 @@ version (as 0.7.0 did).
 
 ### Fixed
 
-- The page transport starts over on the next request after a `/login` that only timed out (the server answered late and left a session cookie), instead of staying on "Connecting…" until the app is foregrounded. A rejected `/login` still stays given up.
+- The page transport starts over on the next request after a `/login` that only timed out (the server answered late and left a session cookie), instead of staying on "Connecting…" until the app is foregrounded. That request waits for the restarted login rather than failing. A rejected `/login` still stays given up.
 - An invoke timeout always rejects: the messenger bounds its read of the log-tail response body, so a stalled body no longer leaves the call hanging.
 
 ### Added

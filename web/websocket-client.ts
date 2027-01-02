@@ -522,14 +522,18 @@ export function createWebSocketTransport(
         return;
       }
       if (machine.isGaveUp()) {
-        emitTransportError(header, gaveUpMessage());
-        // A login that was only slow (the server answered after our timeout)
-        // leaves a valid cookie behind; the next request starts over instead
-        // of leaving the page on "Connecting…" until the app is foregrounded.
-        // A rejected login stays given up, so a polling page does not post
-        // /login every second.
-        if (shouldLogin && !loggedIn && loginTimedOut) machine.sendWake();
-        return;
+        /* A login that only timed out may have left a valid cookie behind (the
+         * server answered late). Start over and queue this request so it rides
+         * the restarted login, instead of failing it and leaving the page on
+         * "Connecting…". If that login times out too, the queue fails as usual
+         * and nothing re-posts /login. A rejected login stays given up, so a
+         * polling page does not post /login every second. */
+        const loginTimedOutOnce = shouldLogin && !loggedIn && loginTimedOut;
+        if (!loginTimedOutOnce) {
+          emitTransportError(header, gaveUpMessage());
+          return;
+        }
+        machine.sendWake();
       }
       if (machine.isReplaced()) {
         emitTransportError(header, REPLACED_MESSAGE);
