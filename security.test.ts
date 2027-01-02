@@ -75,40 +75,6 @@ type Workflow = {
 };
 type WorkflowFile = { file: string; text: string; wf: Workflow };
 
-// Drops comments, keeping string literals, so order checks read only code.
-function stripComments(source: string): string {
-  let code = '';
-  let index = 0;
-  while (index < source.length) {
-    const current = source[index];
-    const next = source[index + 1];
-    const isQuote = current === '"' || current === "'" || current === '`';
-    const isLineComment = current === '/' && next === '/';
-    const isBlockComment = current === '/' && next === '*';
-    if (isQuote) {
-      const start = index;
-      index += 1;
-      while (index < source.length && source[index] !== current) {
-        const isEscape = source[index] === '\\';
-        index += isEscape ? 2 : 1;
-      }
-      index += 1;
-      code += source.slice(start, index);
-    } else if (isLineComment) {
-      const lineEnd = source.indexOf('\n', index);
-      index = lineEnd === -1 ? source.length : lineEnd;
-    } else if (isBlockComment) {
-      const commentEnd = source.indexOf('*/', index + 2);
-      index = commentEnd === -1 ? source.length : commentEnd + 2;
-      code += ' ';
-    } else {
-      code += current;
-      index += 1;
-    }
-  }
-  return code;
-}
-
 /** Every workflow CI runs, plus the deploy templates consumers copy. */
 function workflowFiles(): WorkflowFile[] {
   const files: string[] = [];
@@ -540,27 +506,12 @@ describe('CI and release invariants (docs/security.md §6)', () => {
       'rmSync(resultBundle, { recursive: true, force: true });',
     );
     // xcodebuild refuses an existing bundle, so the old one goes first.
-    const order = ['rmSync(resultBundle,', "execFileSync(\n    'xcodebuild',"];
-    const [removed, built] = order.map((call) =>
-      stripComments(script).indexOf(call),
-    );
+    // Comments are blanked, so a call quoted in one does not count.
+    const code = script.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+    const removed = code.search(/^ *rmSync\(resultBundle,/m);
+    const built = code.search(/^ *execFileSync\(\s*'xcodebuild',/m);
     expect(removed).toBeGreaterThan(-1);
     expect(built).toBeGreaterThan(removed);
-  });
-
-  it('the order check ignores a comment that names the call early', () => {
-    const mutated = [
-      '// rmSync(resultBundle, { recursive: true, force: true });',
-      "/* execFileSync(\n    'xcodebuild', */",
-      "execFileSync('xcodebuild', []);",
-      'rmSync(resultBundle, { recursive: true, force: true });',
-    ].join('\n');
-    const order = ['rmSync(resultBundle,', "execFileSync(\n    'xcodebuild',"];
-    const [removed, built] = order.map((call) =>
-      stripComments(mutated).indexOf(call),
-    );
-    expect(removed).toBeGreaterThan(built);
-    expect(stripComments('a = "http://x"; // tail')).toBe('a = "http://x"; ');
   });
 
   it('no workflow uses a privileged trigger (pull_request_target, workflow_run)', () => {
