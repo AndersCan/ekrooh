@@ -237,9 +237,26 @@ describe('the pathname check: no script reads a file address through URL.pathnam
     return /\.([cm]?[jt]sx?|mdx|astro)$/.test(name);
   }
 
-  /** `import.meta`, also with spaces, line breaks or comments around the dot. */
-  const IMPORT_META =
-    /\bimport(?:\s|\/\*[\s\S]*?\*\/|\/\/.*)*\.(?:\s|\/\*[\s\S]*?\*\/|\/\/.*)*meta\b/;
+  /** `import.meta`, also with spaces or line breaks around the dot. */
+  const IMPORT_META = /\bimport\s*\.\s*meta\b/;
+
+  /**
+   * The text with its comments blanked. A `//` counts only after a space, so
+   * a URL such as `'http://x'` keeps the text after it.
+   */
+  function blankComments(text: string): string {
+    let out = '';
+    let rest = text;
+    for (let start = rest.indexOf('/*'); start >= 0;) {
+      out += rest.slice(0, start) + ' ';
+      const end = rest.indexOf('*/', start + 2);
+      rest = end < 0 ? '' : rest.slice(end + 2);
+      start = rest.indexOf('/*');
+    }
+    const lines = (out + rest).split('\n');
+    const kept = lines.map((line) => line.replace(/(^|\s)\/\/.*$/, '$1'));
+    return kept.join('\n');
+  }
 
   /** The arguments of a call, from the text that follows its `(`. */
   function callArguments(text: string): string {
@@ -273,7 +290,8 @@ describe('the pathname check: no script reads a file address through URL.pathnam
    */
   function mayReadFilePathname(text: string): boolean {
     if (!/\bpathname\b/.test(text)) return false;
-    return IMPORT_META.test(text) || buildsUnknownUrl(text);
+    const code = blankComments(text);
+    return IMPORT_META.test(code) || buildsUnknownUrl(code);
   }
 
   /**
