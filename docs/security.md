@@ -266,6 +266,11 @@ iOS (`ios/Sources/BareHost/BareWebHost.swift`; checks in
 - `BareWebHost.configure` turns link previews off and the view not
   inspectable. `BareWebHost.load` injects an origin-guarded, main-frame-only
   document-start script and removes all user scripts after the first load.
+- The session: `BareWebHost.load` logs in with the handoff's one-time code and
+  stores the session cookie with a one-year end date, so WebKit keeps it on
+  disk. Older `bare_session_*` cookies are deleted. The cookie goes back into
+  WebKit's store before each main-frame load of the app's origin and on return
+  to the app. The page gets the code only when that login failed (ekrooh#577).
 - `BareHandoff.consume` accepts only an `http://127.0.0.1:<port>` origin and a
   base64url nonce, and deletes the file as soon as it reads it.
 - `BareStorage.prepare` keeps storage in `Application Support/bare`, out of

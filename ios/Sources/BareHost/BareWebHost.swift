@@ -178,10 +178,15 @@ public struct BareHandoff: Equatable {
   /// `window.BareShell = true`, only when the document's origin is this
   /// handoff's origin. JSON-encoded, so no value can break out of the literal.
   public var bootstrapScriptSource: String {
-    let payload = BareProtocol.encodeJSON(["bootstrap": bootstrap])
+    pageScriptSource(payload: ["bootstrap": bootstrap])
+  }
+
+  /// The origin-guarded script that sets `window.__ekrooh` to `payload`.
+  func pageScriptSource(payload: [String: String]) -> String {
+    let json = BareProtocol.encodeJSON(payload)
     let originLiteral = BareProtocol.encodeJSON([origin]).dropFirst().dropLast()
     return
-      "if (location.origin === \(originLiteral)) { window.__ekrooh = \(payload); window.BareShell = true; }"
+      "if (location.origin === \(originLiteral)) { window.__ekrooh = \(json); window.BareShell = true; }"
   }
 
   /// The bootstrap as a document-start, main-frame-only user script.
@@ -275,6 +280,8 @@ public struct BareNavigationPolicy: Equatable {
 /// sites open in the system browser instead of inside the trusted view.
 open class BareNavigationDelegate: NSObject, WKNavigationDelegate {
   public var policy: BareNavigationPolicy
+  /// Keeps the session cookie in WebKit's store (see `SessionKeeper`). `nil` when the login failed.
+  var keeper: SessionKeeper?
   /// Opens an off-origin URL outside the app. Defaults to the system browser.
   public var openExternally: (URL) -> Void = { url in
     UIApplication.shared.open(url)
@@ -298,12 +305,20 @@ open class BareNavigationDelegate: NSObject, WKNavigationDelegate {
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
   ) {
     let url = navigationAction.request.url
+    let isMainFrame = navigationAction.targetFrame?.isMainFrame == true
     let decision = policy.decide(
       url: url,
-      isMainFrame: navigationAction.targetFrame?.isMainFrame == true,
+      isMainFrame: isMainFrame,
       isNewWindow: navigationAction.targetFrame == nil,
       isLinkActivated: navigationAction.navigationType == .linkActivated
     )
+    // WebKit may have lost the session cookie: put it back before the app's page loads.
+    if needsSessionCookieBeforeLoad(
+      decision: decision, isMainFrame: isMainFrame, url: url, policy: policy), let keeper
+    {
+      keeper.putCookie { decisionHandler(.allow) }
+      return
+    }
     switch decision {
     case .allow:
       decisionHandler(.allow)
@@ -336,23 +351,31 @@ public enum BareWebHost {
     }
   }
 
-  /// Confines `webView` to the handoff's origin, injects the bootstrap for
-  /// the first page only, and loads `/index.html`. The user script is
-  /// removed (with any other user scripts) once that page has loaded, so a
-  /// later navigation never gets the nonce again.
+  /// Confines `webView` to the handoff's origin, logs in with the handoff's
+  /// code, and loads `/index.html`. The page gets the bootstrap only when the
+  /// login failed. The user script is removed (with any other user scripts)
+  /// once that page has loaded, so a later navigation never gets the nonce again.
   public static func load(
     _ handoff: BareHandoff, in webView: WKWebView, delegate: BareNavigationDelegate
   ) {
     delegate.confine(to: handoff)
     webView.navigationDelegate = delegate
     let controller = webView.configuration.userContentController
-    controller.addUserScript(handoff.bootstrapUserScript())
     let previous = delegate.onPageLoaded
     delegate.onPageLoaded = { [weak controller, weak delegate] in
       controller?.removeAllUserScripts()
       delegate?.onPageLoaded = previous
       previous?()
     }
-    webView.load(URLRequest(url: handoff.pageURL))
+    SessionKeeper.start(
+      store: webView.configuration.websiteDataStore.httpCookieStore,
+      origin: URL(string: handoff.origin)!, code: handoff.bootstrap
+    ) { [weak webView, weak delegate] keeper in
+      guard let webView, let delegate else { return }
+      delegate.keeper = keeper
+      webView.configuration.userContentController.addUserScript(
+        handoff.pageUserScript(appLoggedIn: keeper != nil))
+      webView.load(URLRequest(url: handoff.pageURL))
+    }
   }
 }
