@@ -43,6 +43,15 @@ const PROBES: Record<string, string[]> = {
     'Log in with `?token=` and keep the session, the header form was removed.',
   ],
   'probe-gd-angle-removed': ['The `?token=<token>` query was removed in 0.8.'],
+  'probe-gd-double-quoted': [
+    'Log in with `?token="abc123"` and the header form was removed.',
+  ],
+  'probe-gd-single-quoted': [
+    "Log in with `?token='abc123'` and the header form was removed.",
+  ],
+  'probe-gd-backticked': [
+    'Log in with `?token=`abc123`` and the header form was removed.',
+  ],
   'probe-gd-value-no': ['There is no `?token=abc123` query in 0.8.'],
 };
 
@@ -138,6 +147,15 @@ describe('docs-check Gate D: ?token= exemption', () => {
       expect.stringContaining('there is no `?token=` auth path'),
     ]);
   });
+
+  it.each(['double-quoted', 'single-quoted', 'backticked'])(
+    'flags a %s ?token= value beside an unrelated "removed"',
+    (kind) => {
+      expect(reportedLines(`probe-gd-${kind}`)).toEqual([
+        expect.stringContaining('there is no `?token=` auth path'),
+      ]);
+    },
+  );
 
   it('flags a "no ?token=abc123" usage line, since a value is usage', () => {
     expect(reportedLines('probe-gd-value-no')).toEqual([
