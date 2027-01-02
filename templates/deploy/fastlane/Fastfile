@@ -20,7 +20,7 @@ APPLICATION_ID = ENV.fetch("APPLICATION_ID", "YOUR.APPLICATION.ID") # Android ap
 APP_IDENTIFIER = ENV.fetch("APP_IDENTIFIER", "YOUR.BUNDLE.ID")      # iOS bundle identifier
 
 # --- Paths (repo-root relative; override via env when they differ) -------------
-AAB_PATH          = File.join(REPO_ROOT, ENV.fetch("ANDROID_AAB_PATH", "examples/android-app/build/outputs/bundle/release/app-release.aab"))
+AAB_PATH          = File.join(REPO_ROOT, ENV.fetch("ANDROID_AAB_PATH", "examples/android-app/build/outputs/bundle/release/android-app-release.aab"))
 IOS_PROJECT       = File.join(REPO_ROOT, ENV.fetch("IOS_PROJECT_PATH", "examples/ios-app/ios-app.xcodeproj"))
 IOS_SCHEME        = ENV.fetch("IOS_SCHEME", "ios-app")
 IOS_INFO_PLIST    = File.join(REPO_ROOT, ENV.fetch("IOS_INFO_PLIST", "examples/ios-app/app/Info.plist"))
